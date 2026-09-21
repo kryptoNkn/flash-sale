@@ -1,8 +1,14 @@
 use std::error::Error;
-use axum::{routing::get, Router};
+use axum::{routing::get, Router, Json};
+use serde::{Serialize};
 use tokio::net::TcpListener;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
+
+#[derive(Serialize)]
+struct HealthResponse {
+    status: &'static str,
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -22,6 +28,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-async fn health() -> &'static str {
-    "ok"
+async fn health() -> Json<HealthResponse> {
+    Json(HealthResponse { status: "ok" })
 }
