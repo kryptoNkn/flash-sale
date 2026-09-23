@@ -1,6 +1,8 @@
+mod config;
 mod error;
 mod health;
 
+pub use config::Config;
 use axum::Router;
 
 pub fn app() -> Router {

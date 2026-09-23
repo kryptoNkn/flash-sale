@@ -1,0 +1,56 @@
+use std::env;
+
+use thiserror::Error;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Config {
+    pub host: String,
+    pub port: u16,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ConfigError {
+    #[error("PORT must be a number from 1 to 65535, got {0}")]
+    InvalidPort(String),
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+
+        let port = match env::var("PORT") {
+            Ok(value) => parse_port(&value)?,
+            Err(_) => 3000,
+        };
+
+        Ok(Self { host, port })
+    }
+
+    pub fn bind_addr(&self) -> String {
+        format!("{}:{}", self.host, self.port)
+    }
+}
+
+fn parse_port(value: &str) -> Result<u16, ConfigError> {
+    match value.parse::<u16>() {
+        Ok(port) if port > 0 => Ok(port),
+        _ => Err(ConfigError::InvalidPort(value.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_port_accepts_valid_port() {
+        assert_eq!(parse_port("8080"), Ok(8080));
+    }
+
+    #[test]
+    fn parse_port_rejects_zero_and_garbage() {
+        assert!(parse_port("0").is_err());
+        assert!(parse_port("abc").is_err());
+        assert!(parse_port("70000").is_err());
+    }
+}

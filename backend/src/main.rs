@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use backend::app;
+use backend::{app, Config};
 use tokio::net::TcpListener;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -14,7 +14,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
 
-    let listener = TcpListener::bind("127.0.0.1:3000").await?;
+    let config = Config::from_env()?;
+    let listener = TcpListener::bind(config.bind_addr()).await?;
     info!(address = %listener.local_addr()?, "listening");
 
     axum::serve(listener, app()).await?;
