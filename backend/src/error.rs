@@ -1,10 +1,10 @@
-use serde::Serialize;
-use thiserror::Error;
 use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
+use serde::Serialize;
+use thiserror::Error;
 
 #[derive(Serialize)]
 struct ErrorBody {
@@ -16,17 +16,18 @@ pub(crate) enum AppError {
     #[error("not found")]
     NotFound,
     #[error("internal error")]
+    #[allow(dead_code)]
     Internal,
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let status = match self {
-            AppError::NotFound => (StatusCode::NOT_FOUND, "not found")
-            AppError::Internal => (StatusCode::INTERNAL_SERVER_ERROR,"internal error")
+        let (status, message) = match self {
+            AppError::NotFound => (StatusCode::NOT_FOUND, "not found"),
+            AppError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
         };
 
-        (status, Json(ErrorBody {error: message})).into_response()
+        (status, Json(ErrorBody { error: message })).into_response()
     }
 }
 
