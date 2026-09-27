@@ -6,12 +6,15 @@ use thiserror::Error;
 pub struct Config {
     pub host: String,
     pub port: u16,
+    pub database_url: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConfigError {
     #[error("PORT must be a number from 1 to 65535, got {0}")]
     InvalidPort(String),
+    #[error("DATABASE_URL is required")]
+    MissingDatabaseUrl,
 }
 
 impl Config {
@@ -23,7 +26,13 @@ impl Config {
             Err(_) => 3000,
         };
 
-        Ok(Self { host, port })
+        let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
+
+        Ok(Self { 
+            host, 
+            port,
+            database_url
+        })
     }
 
     pub fn bind_addr(&self) -> String {
