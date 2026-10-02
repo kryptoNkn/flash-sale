@@ -1,5 +1,5 @@
 use std::env;
-
+use std::net::{Ipv4Addr, SocketAddrV4};
 use thiserror::Error;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -15,6 +15,8 @@ pub enum ConfigError {
     InvalidPort(String),
     #[error("DATABASE_URL is required")]
     MissingDatabaseUrl,
+    #[error("HOST must be an IPv4 address, got {0}")]
+    InvalidHost(String),
 }
 
 impl Config {
@@ -35,8 +37,9 @@ impl Config {
         })
     }
 
-    pub fn bind_addr(&self) -> String {
-        format!("{}:{}", self.host, self.port)
+    pub fn bind_addr(&self) -> Result<SocketAddrV4, ConfigError> {
+        let ip: Ipv4Addr = self.host.parse().map_err(|_| ConfigError::InvalidHost(self.host.clone()))?;
+        Ok(SocketAddrV4::new(ip, self.port))
     }
 }
 

@@ -16,8 +16,13 @@ pub(crate) enum AppError {
     #[error("not found")]
     NotFound,
     #[error("internal error")]
-    #[allow(dead_code)]
     Internal,
+}
+
+impl From<sqlx::Error> for AppError {
+    fn from(_: sqlx::Error) -> Self {
+        AppError::Internal
+    }
 }
 
 impl IntoResponse for AppError {

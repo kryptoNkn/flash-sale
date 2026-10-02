@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use backend::{app, Config};
+use backend::{app, AppState, Config};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::info;
@@ -26,10 +26,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     sqlx::query("SELECT 1").execute(&pool).await?;
     info!("database connection ok");
 
-    let listener = TcpListener::bind(config.bind_addr()).await?;
+    let listener = TcpListener::bind(config.bind_addr()?).await?;
     info!(address = %listener.local_addr()?, "listening");
 
-    axum::serve(listener, app()).await?;
-    let _ = pool;
+    axum::serve(listener, app(AppState { pool })).await?;
     Ok(())
 }

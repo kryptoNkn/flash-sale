@@ -1,17 +1,24 @@
-use axum::{routing::get, Json, Router};
+use axum::{extract::State, routing::get, Json, Router};
 use serde::Serialize;
 
 use crate::error::AppError;
+use crate::state::AppState;
 
 #[derive(Serialize)]
 struct HealthResponse {
     status: &'static str,
+    database: &'static str,
 }
 
-pub fn router() -> Router {
+pub fn router() -> Router<AppState> {
     Router::new().route("/health", get(health))
 }
 
-async fn health() -> Result<Json<HealthResponse>, AppError> {
-    Ok(Json(HealthResponse { status: "ok" }))
+async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, AppError> {
+    sqlx::query("SELECT 1").execute(&state.pool).await?;
+
+    Ok(Json(HealthResponse {
+        status: "ok",
+        database: "up",
+    }))
 }
