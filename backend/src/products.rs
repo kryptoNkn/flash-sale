@@ -24,7 +24,7 @@ struct Product {
     sale_id: Uuid,
     title: String,
     stock: i32,
-    created_ad: DateTime<Utc>,
+    created_at: DateTime<Utc>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -53,7 +53,7 @@ async fn create_product(
         r#"
         INSERT INTO products (sale_id, title, stock)
         VALUES ($1, $2, $3)
-        RETURNINIG id, sale_id, title, stock, created_at
+        RETURNING id, sale_id, title, stock, created_at
         "#,
     )
     .bind(sale_id)

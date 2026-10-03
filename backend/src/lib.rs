@@ -142,11 +142,11 @@ async fn create_sale_returns_201() {
     }
 
     #[tokio::test]
-async fn create_sale_rejects_inverted_window() {
-    let Some(state) = db_state().await else {
-        eprintln!("skip create_sale_rejects_inverted_window: no DATABASE_URL or DB");
-        return;
-    };
+    async fn create_sale_rejects_inverted_window() {
+        let Some(state) = db_state().await else {
+            eprintln!("skip create_sale_rejects_inverted_window: no DATABASE_URL or DB");
+            return;
+        };
 
     let response = app(state)
         .oneshot(
@@ -169,5 +169,79 @@ async fn create_sale_rejects_inverted_window() {
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert_eq!(json_body(response).await, json!({ "error": "bad request" }));
+    }
+
+    #[tokio::test]
+    async fn create_product_returns_201() {
+    let Some(state) = db_state().await else {
+        eprintln!("skip create_product_returns_201: no DATABASE_URL or DB");
+        return;
+    };
+
+    let sale = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/sales")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "title": "Вечерняя распродажа",
+                        "starts_at": "2026-10-03T20:00:00Z",
+                        "ends_at": "2026-10-03T22:00:00Z"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let sale_id = json_body(sale).await["id"].as_str().unwrap().to_string();
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/sales/{sale_id}/products"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "title": "Наушники", "stock": 10 }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let body = json_body(response).await;
+    assert_eq!(body["title"], "Наушники");
+    assert_eq!(body["stock"], 10);
+    assert_eq!(body["sale_id"], sale_id);
+    }
+
+#[tokio::test]
+async fn create_product_unknown_sale_returns_404() {
+    let Some(state) = db_state().await else {
+        eprintln!("skip create_product_unknown_sale_returns_404: no DATABASE_URL or DB");
+        return;
+    };
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/sales/11111111-1111-1111-1111-111111111111/products")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "title": "Наушники", "stock": 10 }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_body(response).await, json!({ "error": "not found" }));
     }
 }
