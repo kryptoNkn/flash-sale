@@ -4,7 +4,6 @@ mod health;
 mod state;
 mod sales;
 
-
 pub use config::Config;
 pub use state::AppState;
 
@@ -106,5 +105,37 @@ mod tests {
             json_body(response).await,
             json!({ "error": "internal error" })
         );
+    }
+
+    #[tokio::test]
+async fn create_sale_returns_201() {
+    let Some(state) = db_state().await else {
+        eprintln!("skip create_sale_returns_201: no DATABASE_URL or DB");
+        return;
+    };
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/sales")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "title": "Вечерняя распродажа",
+                        "starts_at": "2026-10-03T20:00:00Z",
+                        "ends_at": "2026-10-03T22:00:00Z"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let body = json_body(response).await;
+    assert_eq!(body["title"], "Вечерняя распродажа");
+    assert!(body["id"].is_string());
     }
 }
