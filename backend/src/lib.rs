@@ -3,6 +3,7 @@ mod error;
 mod health;
 mod state;
 mod sales;
+mod products;
 
 pub use config::Config;
 pub use state::AppState;
@@ -13,6 +14,7 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
         .merge(sales::router())
+        .merge(products::router())
         .fallback(error::not_found)
         .with_state(state)
 }
