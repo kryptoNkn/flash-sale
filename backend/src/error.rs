@@ -17,6 +17,8 @@ pub(crate) enum AppError {
     NotFound,
     #[error("internal error")]
     Internal,
+    #[error("bad request")]
+    BadRequest,
 }
 
 impl From<sqlx::Error> for AppError {
@@ -30,6 +32,7 @@ impl IntoResponse for AppError {
         let (status, message) = match self {
             AppError::NotFound => (StatusCode::NOT_FOUND, "not found"),
             AppError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+            AppError::BadRequest => (StatusCode::BAD_REQUEST, "bad request"),
         };
 
         (status, Json(ErrorBody { error: message })).into_response()

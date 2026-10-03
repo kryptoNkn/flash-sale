@@ -17,6 +17,8 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("HOST must be an IPv4 address, got {0}")]
     InvalidHost(String),
+    // #[error("bad request")]
+    // BadRequest,
 }
 
 impl Config {

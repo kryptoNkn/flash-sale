@@ -2,6 +2,8 @@ mod config;
 mod error;
 mod health;
 mod state;
+mod sales;
+
 
 pub use config::Config;
 pub use state::AppState;
@@ -11,6 +13,7 @@ use axum::Router;
 pub fn app(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
+        .merge(sales::router())
         .fallback(error::not_found)
         .with_state(state)
 }
