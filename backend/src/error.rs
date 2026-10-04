@@ -22,7 +22,8 @@ pub(crate) enum AppError {
 }
 
 impl From<sqlx::Error> for AppError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(err: sqlx::Error) -> Self {
+        tracing::error!(error = %err, "database error");
         AppError::Internal
     }
 }
@@ -37,15 +38,15 @@ impl IntoResponse for AppError {
 
         (status, Json(ErrorBody { error: message })).into_response()
     }
+}
 
-    fn parse_title(title: &str) -> Result<String, AppError> {
-        let title = title.trim();
-        if title.is_empty() || title.chars().count() > 200 {
-            return Err(AppError::BadRequest);
-        }
-
-        Ok(title.to_string)
+pub(crate) fn parse_title(title: &str) -> Result<String, AppError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(AppError::BadRequest);
     }
+
+    Ok(title.to_string())
 }
 
 pub(crate) async fn not_found() -> AppError {

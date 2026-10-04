@@ -9,7 +9,7 @@ use chrono::{Utc, DateTime};
 use serde::{Serialize, Deserialize};
 use uuid::Uuid;
 
-use crate::error::AppError;
+use crate::error::{parse_title, AppError};
 use crate::state::AppState;
 
 #[derive(Deserialize)]

@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::error::AppError;
+use crate::error::{parse_title, AppError};
 use crate::state::AppState;
 
 #[derive(Deserialize)]
@@ -59,7 +59,7 @@ async fn create_product(
         "#,
     )
     .bind(sale_id)
-    .bind(&body.title)
+    .bind(&title)
     .bind(&body.stock)
     .fetch_one(&state.pool)
     .await?;
