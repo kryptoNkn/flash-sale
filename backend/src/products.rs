@@ -40,6 +40,8 @@ async fn create_product(
         return Err(AppError::BadRequest);
     } 
 
+    let title = parse_title(&body.title)?;
+
     let sale_exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sales WHERE id = $1)")
         .bind(sale_id)
         .fetch_one(&state.pool)

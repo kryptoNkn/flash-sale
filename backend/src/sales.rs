@@ -40,6 +40,8 @@ async fn create_sale(
         return Err(AppError::BadRequest);
     }
 
+    let title = parse_title(&body.title)?;
+
     let sale = sqlx::query_as::<_, Sale>(
         r#"
         INSERT INTO sales (title, starts_at, ends_at)
@@ -47,7 +49,7 @@ async fn create_sale(
         RETURNING id, title, starts_at, ends_at, created_at
         "#,
     )
-    .bind(&body.title)
+    .bind(&title)
     .bind(body.starts_at)
     .bind(body.ends_at)
     .fetch_one(&state.pool)
