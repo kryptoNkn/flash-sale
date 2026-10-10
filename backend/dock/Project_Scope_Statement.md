@@ -5,7 +5,7 @@
 ## Включено в scope
 
 ### 1. Пользователи и роли
-* **Сущность "user"** - хранит такие данные пользователя как: id, username, role, email (уникальный), hash_password, created_at, updated_at
+* **Сущность "users"** - хранит такие данные пользователя как: id, username, role, email (уникальный), hash_password, created_at, updated_at
 * **Роли:**
 
 | Действие | customer | seller | admin |
@@ -40,7 +40,7 @@ Seller или admin меняют `reserved_quantity` вручную.
 * **Сущность "warehouse"** - хранит данные о самом складе: id, name
 
 ### 5. Заказы
-* **Сущность "order"** - хранит такие данные о заказах как: id, customer_id, created_at, status, total_price
+* **Сущность "orders"** - хранит такие данные о заказах как: id, customer_id, created_at, status, total_price
 `customer_id` - это user с ролью customer.
 `status` - статус заказа (из-за отсутсвия доставки есть только статус `оформлен`)
 `total_price` - общая сумма одного или нескольких товаров в одном заказе. Вычисляется по формуле: quantity * unit_price
