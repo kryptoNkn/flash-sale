@@ -4,7 +4,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <UserObject label="" mermaidData="{&#xa;  &quot;data&quot;: &quot;erDiagram\n    SALES {\n        uuid id PK\n        text title\n        timestamptz starts_at\n        timestamptz ends_at\n        timestamptz created_at\n    }\n\n    USERS {\n        uuid id PK\n        text username\n        text email UK\n        text role\n        text hash_password\n        timestamptz created_at\n        timestamptz updated_at\n    }\n\n    PRODUCTS {\n        uuid id PK\n        uuid seller_id FK\n        uuid sale_id FK\n        text title\n        timestamptz created_at\n    }\n\n    ORDERS {\n        uuid id PK\n        uuid customer_id FK UK\n        text idempotency_key UK\n        text request_hash\n        text status\n        numeric total_price\n        timestamptz created_at\n    }\n\n    WAREHOUSES {\n        uuid id PK\n        text name\n    }\n\n    SKU {\n        uuid id PK\n        uuid product_id FK\n        numeric price\n    }\n\n    STOCK {\n        uuid id PK\n        uuid sku_id FK\n        uuid warehouse_id FK\n        int available_quantity\n    }\n\n    ORDER_ITEMS {\n        uuid id PK\n        uuid order_id FK\n        uuid sku_id FK\n        uuid warehouse_id FK\n        int quantity\n        numeric unit_price\n        text title\n    }\n\n    SALES ||--o{ PRODUCTS : sale_id\n    USERS ||--o{ PRODUCTS : seller_id\n    USERS ||--o{ ORDERS : customer_id\n    PRODUCTS ||--o{ SKU : product_id\n    WAREHOUSES ||--o{ STOCK : warehouse_id\n    SKU ||--o{ STOCK : sku_id\n    ORDERS ||--o{ ORDER_ITEMS : order_id\n    SKU ||--o{ ORDER_ITEMS : sku_id\n    WAREHOUSES ||--o{ ORDER_ITEMS : warehouse_id&quot;,&#xa;  &quot;config&quot;: null,&#xa;  &quot;version&quot;: &quot;12&quot;&#xa;}" id="O69fXl__utRiwFXgu9wb-1">
+        <UserObject label="" mermaidData="{&#xa;  &quot;data&quot;: &quot;erDiagram\n    SALES {\n        uuid id PK\n        text title\n        timestamptz starts_at\n        timestamptz ends_at\n        timestamptz created_at\n    }\n\n    USERS {\n        uuid id PK\n        text username\n        text email UK\n        text role\n        text hash_password\n        timestamptz created_at\n        timestamptz updated_at\n    }\n\n    PRODUCTS {\n        uuid id PK\n        uuid seller_id FK\n        uuid sale_id FK\n        text title\n        timestamptz created_at\n    }\n\n    ORDERS {\n        uuid id PK\n        uuid customer_id FK UK\n        text idempotency_key UK\n        text request_hash\n        numeric total_price\n        timestamptz created_at\n    }\n\n    WAREHOUSES {\n        uuid id PK\n        text name\n    }\n\n    SKU {\n        uuid id PK\n        uuid product_id FK\n        numeric price\n    }\n\n    STOCK {\n        uuid id PK\n        uuid sku_id FK\n        uuid warehouse_id FK\n        int available_quantity\n    }\n\n    ORDER_ITEMS {\n        uuid id PK\n        uuid order_id FK\n        uuid sku_id FK\n        uuid warehouse_id FK\n        int quantity\n        numeric unit_price\n        text title\n    }\n\n    SALES ||--o{ PRODUCTS : sale_id\n    USERS ||--o{ PRODUCTS : seller_id\n    USERS ||--o{ ORDERS : customer_id\n    PRODUCTS ||--o{ SKU : product_id\n    WAREHOUSES ||--o{ STOCK : warehouse_id\n    SKU ||--o{ STOCK : sku_id\n    ORDERS ||--o{ ORDER_ITEMS : order_id\n    SKU ||--o{ ORDER_ITEMS : sku_id\n    WAREHOUSES ||--o{ ORDER_ITEMS : warehouse_id&quot;,&#xa;  &quot;config&quot;: null,&#xa;  &quot;version&quot;: &quot;12&quot;&#xa;}" id="O69fXl__utRiwFXgu9wb-1">
           <mxCell connectable="0" parent="1" style="group;transparentBounds=1;editIcon=1;lockedGroup=0;groupPadding=10;" vertex="1">
             <mxGeometry as="geometry" />
           </mxCell>
@@ -332,7 +332,7 @@
         </mxCell>
         <UserObject label="ORDERS" mermaidId="n:ORDERS" mermaidBaseStyle="shape=table;startSize=39.75;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;fontSize=16;fontFamily=Recursive;strokeWidth=2;align=center;resizeLast=1;html=1;fillColor=#ECFEFF;strokeColor=#22D3EE;fontColor=#28253D;shadow=1;shadowColor=#000000;shadowOffsetX=4;shadowOffsetY=4;shadowBlur=0;shadowOpacity=6;" mermaidBaseValue="ORDERS" id="O69fXl__utRiwFXgu9wb-73">
           <mxCell parent="O69fXl__utRiwFXgu9wb-1" style="shape=table;startSize=39.75;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;fontSize=14;fontFamily=Recursive;strokeWidth=2;align=center;resizeLast=1;html=1;fillColor=#ECFEFF;strokeColor=#22D3EE;fontColor=#28253D;shadow=1;shadowColor=#000000;shadowOffsetX=4;shadowOffsetY=4;shadowBlur=0;shadowOpacity=6;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" vertex="1">
-            <mxGeometry height="319" width="303" x="561" y="2389" as="geometry" />
+            <mxGeometry height="279" width="303" x="561" y="2389" as="geometry" />
           </mxCell>
         </UserObject>
         <mxCell id="O69fXl__utRiwFXgu9wb-74" parent="O69fXl__utRiwFXgu9wb-73" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=1;fillColor=#ECFEFF;strokeColor=#22D3EE;strokeWidth=2;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1">
@@ -407,26 +407,8 @@
             <mxRectangle height="40" width="42" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="O69fXl__utRiwFXgu9wb-86" parent="O69fXl__utRiwFXgu9wb-73" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=1;fillColor=#ECFEFF;strokeColor=#22D3EE;strokeWidth=2;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1">
-          <mxGeometry height="40" width="303" y="199" as="geometry" />
-        </mxCell>
-        <mxCell id="O69fXl__utRiwFXgu9wb-87" parent="O69fXl__utRiwFXgu9wb-86" style="shape=partialRectangle;connectable=0;fillColor=none;strokeColor=#22D3EE;strokeWidth=2;fontColor=#28253D;fontFamily=Recursive;top=1;left=1;bottom=1;right=1;align=left;spacingLeft=8;overflow=hidden;fontSize=14;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" value="text" vertex="1">
-          <mxGeometry height="40" width="115" as="geometry">
-            <mxRectangle height="40" width="115" as="alternateBounds" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="O69fXl__utRiwFXgu9wb-88" parent="O69fXl__utRiwFXgu9wb-86" style="shape=partialRectangle;connectable=0;fillColor=none;strokeColor=#22D3EE;strokeWidth=2;fontColor=#28253D;fontFamily=Recursive;top=1;left=1;bottom=1;right=1;align=left;spacingLeft=8;overflow=hidden;fontSize=14;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" value="status" vertex="1">
-          <mxGeometry height="40" width="146" x="115" as="geometry">
-            <mxRectangle height="40" width="146" as="alternateBounds" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="O69fXl__utRiwFXgu9wb-89" parent="O69fXl__utRiwFXgu9wb-86" style="shape=partialRectangle;connectable=0;fillColor=none;strokeColor=#22D3EE;strokeWidth=2;fontColor=#28253D;fontFamily=Recursive;top=1;left=1;bottom=1;right=1;align=left;spacingLeft=8;overflow=hidden;fontSize=14;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" value="" vertex="1">
-          <mxGeometry height="40" width="42" x="261" as="geometry">
-            <mxRectangle height="40" width="42" as="alternateBounds" />
-          </mxGeometry>
-        </mxCell>
         <mxCell id="O69fXl__utRiwFXgu9wb-90" parent="O69fXl__utRiwFXgu9wb-73" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=1;fillColor=#ECFEFF;strokeColor=#22D3EE;strokeWidth=2;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1">
-          <mxGeometry height="40" width="303" y="239" as="geometry" />
+          <mxGeometry height="40" width="303" y="199" as="geometry" />
         </mxCell>
         <mxCell id="O69fXl__utRiwFXgu9wb-91" parent="O69fXl__utRiwFXgu9wb-90" style="shape=partialRectangle;connectable=0;fillColor=none;strokeColor=#22D3EE;strokeWidth=2;fontColor=#28253D;fontFamily=Recursive;top=1;left=1;bottom=1;right=1;align=left;spacingLeft=8;overflow=hidden;fontSize=14;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" value="numeric" vertex="1">
           <mxGeometry height="40" width="115" as="geometry">
@@ -444,7 +426,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="O69fXl__utRiwFXgu9wb-94" parent="O69fXl__utRiwFXgu9wb-73" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=1;fillColor=#ECFEFF;strokeColor=#22D3EE;strokeWidth=2;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1">
-          <mxGeometry height="40" width="303" y="279" as="geometry" />
+          <mxGeometry height="40" width="303" y="239" as="geometry" />
         </mxCell>
         <mxCell id="O69fXl__utRiwFXgu9wb-95" parent="O69fXl__utRiwFXgu9wb-94" style="shape=partialRectangle;connectable=0;fillColor=none;strokeColor=#22D3EE;strokeWidth=2;fontColor=#28253D;fontFamily=Recursive;top=1;left=1;bottom=1;right=1;align=left;spacingLeft=8;overflow=hidden;fontSize=14;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" value="timestamptz" vertex="1">
           <mxGeometry height="40" width="115" as="geometry">
