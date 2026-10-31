@@ -42,15 +42,15 @@ mod tests {
         AppState { pool }
     }
 
-    async fn db_state() -> Option<AppState> {
+    async fn db_state() -> AppState {
         dotenvy::dotenv().ok();
-        let url = std::env::var("DATABASE_URL").ok()?;
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is not set");
         let pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&url)
             .await
-            .ok()?;
-        Some(AppState { pool })
+            .expect("postgres is not reachable");
+        AppState { pool }
     }
 
     async fn json_body(response: axum::response::Response) -> Value {
@@ -58,12 +58,10 @@ mod tests {
         serde_json::from_slice(&bytes).unwrap()
     }
 
+    #[ignore]
     #[tokio::test]
     async fn health_returns_ok_json() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip health_returns_ok_json: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
 
         let response = app(state)
             .oneshot(
@@ -109,12 +107,10 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_sale_returns_201() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_sale_returns_201: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
 
         let response = app(state)
             .oneshot(
@@ -141,12 +137,10 @@ mod tests {
         assert!(body["id"].is_string());
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_sale_rejects_inverted_window() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_sale_rejects_inverted_window: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
 
         let response = app(state)
             .oneshot(
@@ -171,12 +165,10 @@ mod tests {
         assert_eq!(json_body(response).await, json!({ "error": "bad request" }));
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_product_returns_201() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_product_returns_201: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
 
         let sale = app(state.clone())
             .oneshot(
@@ -220,12 +212,10 @@ mod tests {
         assert_eq!(body["sale_id"], sale_id);
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_product_unknown_sale_returns_404() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_product_unknown_sale_returns_404: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
 
         let response = app(state)
             .oneshot(
