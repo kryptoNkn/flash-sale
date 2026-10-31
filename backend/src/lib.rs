@@ -44,12 +44,16 @@ mod tests {
 
     async fn db_state() -> AppState {
         dotenvy::dotenv().ok();
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is not set");
+        let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL is not set");
         let pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&url)
             .await
             .expect("postgres is not reachable");
+        sqlx::migrate!("./migrations")
+            .run(&pool)
+            .await
+            .expect("migrations failed");
         AppState { pool }
     }
 
@@ -62,6 +66,10 @@ mod tests {
     #[tokio::test]
     async fn health_returns_ok_json() {
         let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let response = app(state)
             .oneshot(
@@ -111,6 +119,10 @@ mod tests {
     #[tokio::test]
     async fn create_sale_returns_201() {
         let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let response = app(state)
             .oneshot(
@@ -141,6 +153,10 @@ mod tests {
     #[tokio::test]
     async fn create_sale_rejects_inverted_window() {
         let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let response = app(state)
             .oneshot(
@@ -169,6 +185,10 @@ mod tests {
     #[tokio::test]
     async fn create_product_returns_201() {
         let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let sale = app(state.clone())
             .oneshot(
@@ -216,6 +236,10 @@ mod tests {
     #[tokio::test]
     async fn create_product_unknown_sale_returns_404() {
         let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let response = app(state)
             .oneshot(
