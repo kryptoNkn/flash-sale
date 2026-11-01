@@ -220,4 +220,14 @@ Applied 20261017180200/migrate products sale id restrict
 
 ## CI
 
-Проект хранится на GitHub, поэтому для автоматических проверок используется GitHub Actions. Конфигурация находится в `.github/workflows/ci.yml`. При каждом push и pull request запускаются проверки форматирования (`cargo fmt --check`), статический анализ кода (`cargo clippy -- -D warnings`) и тесты (`cargo test`). Интеграционные тесты, которым нужна PostgreSQL, в этот процесс пока не добавлены.
+Для автоматической проверки проекта используется GitHub Actions. Настройки находятся в `.github/workflows/ci.yml`.
+
+При каждом push и pull request запускаются проверки форматирования кода (`cargo fmt --check`), анализ с помощью Clippy (`cargo clippy -- -D warnings`) и тесты (`cargo test`).
+
+Для интеграционных тестов отдельно запускается PostgreSQL 16 с базой `flashsale_test`. Её адрес передаётся через `TEST_DATABASE_URL`, а миграции применяются автоматически при запуске тестов с помощью `sqlx::migrate!`.
+
+Сами интеграционные тесты запускаются отдельной командой:
+
+```bash
+cargo test -- --ignored --test-threads=1
+```
