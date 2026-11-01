@@ -1,7 +1,7 @@
 use axum::{
+    Json,
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use serde::Serialize;
 use thiserror::Error;
@@ -23,6 +23,12 @@ pub(crate) enum AppError {
 
 impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(db) = &err {
+            if db.code().as_deref() == Some("23503") {
+                tracing::warn!(error = %err, "foreign key violation");
+                return AppError::NotFound;
+            }
+        }
         tracing::error!(error = %err, "database error");
         AppError::Internal
     }

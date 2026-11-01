@@ -32,15 +32,18 @@ impl Config {
 
         let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
 
-        Ok(Self { 
-            host, 
+        Ok(Self {
+            host,
             port,
-            database_url
+            database_url,
         })
     }
 
     pub fn bind_addr(&self) -> Result<SocketAddrV4, ConfigError> {
-        let ip: Ipv4Addr = self.host.parse().map_err(|_| ConfigError::InvalidHost(self.host.clone()))?;
+        let ip: Ipv4Addr = self
+            .host
+            .parse()
+            .map_err(|_| ConfigError::InvalidHost(self.host.clone()))?;
         Ok(SocketAddrV4::new(ip, self.port))
     }
 }
