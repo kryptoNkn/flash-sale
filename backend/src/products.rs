@@ -51,7 +51,7 @@ async fn create_product(
     )
     .bind(sale_id)
     .bind(&title)
-    .bind(&body.stock)
+    .bind(body.stock)
     .fetch_one(&state.pool)
     .await?;
 
