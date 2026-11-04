@@ -16,14 +16,14 @@ struct CatalogQuery {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct CatalogItem {
-    sale_id: Uuid,
-    sale_title: String,
-    starts_at: DateTime<Utc>,
-    ends_at: DateTime<Utc>,
-    product_id: Uuid,
-    title: String,
-    stock: i32,
+pub(crate) struct CatalogItem {
+    pub(crate) sale_id: Uuid,
+    pub(crate) sale_title: String,
+    pub(crate) starts_at: DateTime<Utc>,
+    pub(crate) ends_at: DateTime<Utc>,
+    pub(crate) product_id: Uuid,
+    pub(crate) title: String,
+    pub(crate) stock: i32,
 }
 
 #[derive(Serialize)]
@@ -49,9 +49,18 @@ async fn catalog(
     Query(query): Query<CatalogQuery>,
 ) -> Result<Json<CatalogResponse>, AppError> {
     let limit = catalog_limit(query.limit)?;
+    let items = catalog_item(&state.pool, limit, Utc::now()).await?;
+    Ok(Json(CatalogResponse {items}))
+}
+
+pub(crate) async fn catalog_item(
+    pool: &sqlx::PgPool,
+    limit: i64,
+    as_of: DateTime<Utc>,
+) -> Result<Vec<CatalogItem>, AppError> {
     let items = sqlx::query_as::<_, CatalogItem>(
         r#"
-        SELECT
+        SELECT 
             sales.id AS sale_id,
             sales.title AS sale_title,
             sales.starts_at,
@@ -61,13 +70,14 @@ async fn catalog(
             products.stock
         FROM products
         JOIN sales ON sales.id = products.sale_id
-        WHERE sales.starts_at <= now() AND now() < sales.ends_at
+        WHERE sales.starts_at <= $2 AND $2 < sales.ends_at
         ORDER BY sales.starts_at, products.created_at, products.id
         LIMIT $1
         "#
     )
     .bind(limit)
-    .fetch_all(&state.pool)
+    .bind(as_of)
+    .fetch_all(pool)
     .await?;
-    Ok(Json(CatalogResponse {items}))
+    Ok(items)
 }

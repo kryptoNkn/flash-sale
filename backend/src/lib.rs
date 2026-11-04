@@ -478,4 +478,49 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(count_products(&state.pool).await, 0);
     }
+
+    #[ignore]
+    #[tokio::test]
+    async fn catalog_uses_explicit_sale_window() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let as_of: chrono::DateTime<chrono::Utc> = "2026-10-03T21:00:00Z".parse().unwrap();
+        let start: chrono::DateTime<chrono::Utc> = "2026-10-03T20:00:00Z".parse().unwrap();
+        let end: chrono::DateTime<chrono::Utc> = "2026-10-03T22:00:00Z".parse().unwrap();
+        let second = chrono::Duration::seconds(1);
+
+        let rows = [
+            ("ровно с начала", as_of, end),
+            ("еще не началась", as_of + second, end),
+            ("еще не закончилась", start, as_of + second),
+            ("конец", start, as_of),
+        ];
+
+        for (title, starts_at, ends_at) in rows {
+            let sale_id: uuid::Uuid = sqlx::query_scalar(
+                "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id"
+            )
+            .bind(title)
+            .bind(starts_at)
+            .bind(ends_at)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+
+            sqlx::query("INSERT INTO products (sale_id, title, stock) VALUES ($1, $2, 1)")
+            .bind(sale_id)
+            .bind(title)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        }
+
+        let items = catalog::catalog_item(&state.pool, 50, as_of).await.unwrap();
+        let titles: Vec<_> = items.into_iter().map(|item| item.title).collect();
+        assert_eq!(titles, vec!["еще не закончилась", "ровно с начала"]);
+    }
 }
