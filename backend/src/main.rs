@@ -1,5 +1,4 @@
 use std::error::Error;
-
 use backend::{AppState, Config, app};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;

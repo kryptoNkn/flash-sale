@@ -4,6 +4,7 @@ mod health;
 mod products;
 mod sales;
 mod state;
+mod catalog;
 
 use axum::Router;
 pub use config::Config;
@@ -14,6 +15,7 @@ pub fn app(state: AppState) -> Router {
         .merge(health::router())
         .merge(sales::router())
         .merge(products::router())
+        .merge(catalog::router())
         .fallback(error::not_found)
         .with_state(state)
 }
