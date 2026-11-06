@@ -1,10 +1,10 @@
+mod catalog;
 mod config;
 mod error;
 mod health;
 mod products;
 mod sales;
 mod state;
-mod catalog;
 
 use axum::Router;
 pub use config::Config;
@@ -502,7 +502,7 @@ mod tests {
 
         for (title, starts_at, ends_at) in rows {
             let sale_id: uuid::Uuid = sqlx::query_scalar(
-                "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id"
+                "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id",
             )
             .bind(title)
             .bind(starts_at)
@@ -512,11 +512,11 @@ mod tests {
             .unwrap();
 
             sqlx::query("INSERT INTO products (sale_id, title, stock) VALUES ($1, $2, 1)")
-            .bind(sale_id)
-            .bind(title)
-            .execute(&state.pool)
-            .await
-            .unwrap();
+                .bind(sale_id)
+                .bind(title)
+                .execute(&state.pool)
+                .await
+                .unwrap();
         }
 
         let items = catalog::catalog_item(&state.pool, 50, as_of).await.unwrap();
@@ -552,7 +552,7 @@ mod tests {
         let end: chrono::DateTime<chrono::Utc> = "2026-10-03T22:00:00Z".parse().unwrap();
 
         let sale_id: uuid::Uuid = sqlx::query_scalar(
-            "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id"
+            "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id",
         )
         .bind("активная")
         .bind(start)

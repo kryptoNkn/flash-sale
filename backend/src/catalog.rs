@@ -4,8 +4,8 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
-use uuid:: Uuid;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -50,7 +50,7 @@ async fn catalog(
 ) -> Result<Json<CatalogResponse>, AppError> {
     let limit = catalog_limit(query.limit)?;
     let items = catalog_item(&state.pool, limit, Utc::now()).await?;
-    Ok(Json(CatalogResponse {items}))
+    Ok(Json(CatalogResponse { items }))
 }
 
 pub(crate) async fn catalog_item(
@@ -73,7 +73,7 @@ pub(crate) async fn catalog_item(
         WHERE sales.starts_at <= $2 AND $2 < sales.ends_at
         ORDER BY sales.starts_at, products.created_at, products.id
         LIMIT $1
-        "#
+        "#,
     )
     .bind(limit)
     .bind(as_of)
