@@ -573,4 +573,92 @@ mod tests {
         assert_eq!(items[0].title, "распродан");
         assert_eq!(items[0].stock, 0);
     }
+
+    #[ignore]
+    #[tokio::test]
+    async fn catalog_orders_by_start_then_created_at_then_id() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let as_of: chrono::DateTime<chrono::Utc> = "2026-10-03T21:00:00Z".parse().unwrap();
+        let start: chrono::DateTime<chrono::Utc> = "2026-10-03T20:00:00Z".parse().unwrap();
+        let later_start: chrono::DateTime<chrono::Utc> = "2026-10-03T20:30:00Z".parse().unwrap();
+        let end: chrono::DateTime<chrono::Utc> = "2026-10-03T22:00:00Z".parse().unwrap();
+        let earlier: chrono::DateTime<chrono::Utc> = "2026-10-03T20:00:00Z".parse().unwrap();
+        let later: chrono::DateTime<chrono::Utc> = "2026-10-03T20:10:00Z".parse().unwrap();
+
+        let first_sale: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind("первая")
+        .bind(start)
+        .bind(end)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+        let second_sale: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind("вторая")
+        .bind(later_start)
+        .bind(end)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO products (sale_id, title, stock, created_at) VALUES ($1, $2, 1, $3)",
+        )
+        .bind(first_sale)
+        .bind("позже создан")
+        .bind(later)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO products (id, sale_id, title, stock, created_at)
+             VALUES ($1, $2, $3, 1, $4)",
+        )
+        .bind(uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000002").unwrap())
+        .bind(first_sale)
+        .bind("больший id")
+        .bind(earlier)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO products (id, sale_id, title, stock, created_at)
+             VALUES ($1, $2, $3, 1, $4)",
+        )
+        .bind(uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap())
+        .bind(first_sale)
+        .bind("меньший id")
+        .bind(earlier)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO products (sale_id, title, stock, created_at) VALUES ($1, $2, 1, $3)",
+        )
+        .bind(second_sale)
+        .bind("вторая акция")
+        .bind(earlier)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+        let items = catalog::catalog_item(&state.pool, 50, as_of).await.unwrap();
+        let titles: Vec<_> = items.into_iter().map(|item| item.title).collect();
+        assert_eq!(
+            titles,
+            vec!["меньший id", "больший id", "позже создан", "вторая акция"]
+        );
+    }
 }
