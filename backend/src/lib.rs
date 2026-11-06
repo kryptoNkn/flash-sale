@@ -523,4 +523,54 @@ mod tests {
         let titles: Vec<_> = items.into_iter().map(|item| item.title).collect();
         assert_eq!(titles, vec!["еще не закончилась", "ровно с начала"]);
     }
+
+    #[ignore]
+    #[tokio::test]
+    async fn catalog_is_empty_without_products() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let as_of: chrono::DateTime<chrono::Utc> = "2026-10-03T21:00:00Z".parse().unwrap();
+        let items = catalog::catalog_item(&state.pool, 50, as_of).await.unwrap();
+        assert!(items.is_empty());
+    }
+
+    #[ignore]
+    #[tokio::test]
+    async fn catalog_includes_sold_out_products() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let as_of: chrono::DateTime<chrono::Utc> = "2026-10-03T21:00:00Z".parse().unwrap();
+        let start: chrono::DateTime<chrono::Utc> = "2026-10-03T20:00:00Z".parse().unwrap();
+        let end: chrono::DateTime<chrono::Utc> = "2026-10-03T22:00:00Z".parse().unwrap();
+
+        let sale_id: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO sales(title, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING id"
+        )
+        .bind("активная")
+        .bind(start)
+        .bind(end)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+        sqlx::query("INSERT INTO products (sale_id, title, stock) VALUES ($1, $2, 0)")
+            .bind(sale_id)
+            .bind("распродан")
+            .execute(&state.pool)
+            .await
+            .unwrap();
+
+        let items = catalog::catalog_item(&state.pool, 50, as_of).await.unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "распродан");
+        assert_eq!(items[0].stock, 0);
+    }
 }
