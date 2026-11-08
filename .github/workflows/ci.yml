@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: flashsale
+          POSTGRES_PASSWORD: flashsale
+          POSTGRES_DB: flashsale_test
+        ports: 
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U flashsale -d flashsale_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: fmt
+        working-directory: backend
+        run: cargo fmt --check
+      - name: clippy
+        working-directory: backend
+        run: cargo clippy -- -D warnings
+      - name: tests without database
+        working-directory: backend
+        run: cargo test
+      - name: tests with database
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://flashsale:flashsale@localhost:5432/flashsale_test
+        run: cargo test -- --ignored --test-threads=1
