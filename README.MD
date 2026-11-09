@@ -217,3 +217,17 @@ Applied 20261017180200/migrate products sale id restrict
 - `POST /sales/{sale_id}/products` - вернул `201 Created`. Создание товара в рамках существующей акции прошло успешно.
 
 Оба POST-запроса вернули ожидаемые JSON-ответы с идентификаторами созданных записей и временными метками.
+
+## CI
+
+Для автоматической проверки проекта используется GitHub Actions. Настройки находятся в `.github/workflows/ci.yml`.
+
+При каждом push и pull request запускаются проверки форматирования кода (`cargo fmt --check`), анализ с помощью Clippy (`cargo clippy -- -D warnings`) и тесты (`cargo test`).
+
+Для интеграционных тестов отдельно запускается PostgreSQL 16 с базой `flashsale_test`. Её адрес передаётся через `TEST_DATABASE_URL`, а миграции применяются автоматически при запуске тестов с помощью `sqlx::migrate!`.
+
+Сами интеграционные тесты запускаются отдельной командой:
+
+```bash
+cargo test -- --ignored --test-threads=1
+```
