@@ -5,10 +5,9 @@ mod products;
 mod sales;
 mod state;
 
+use axum::Router;
 pub use config::Config;
 pub use state::AppState;
-
-use axum::Router;
 
 pub fn app(state: AppState) -> Router {
     Router::new()
@@ -34,6 +33,34 @@ mod tests {
     use super::*;
     use crate::error::AppError;
 
+    #[derive(sqlx::FromRow)]
+    struct SavedSale {
+        title: String,
+        starts_at: chrono::DateTime<chrono::Utc>,
+        ends_at: chrono::DateTime<chrono::Utc>,
+    }
+
+    #[derive(sqlx::FromRow)]
+    struct SavedProduct {
+        sale_id: uuid::Uuid,
+        title: String,
+        stock: i32,
+    }
+
+    async fn count_sales(pool: &sqlx::PgPool) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM sales")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    async fn count_products(pool: &sqlx::PgPool) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM products")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
     fn lazy_state() -> AppState {
         let pool = PgPoolOptions::new()
             .max_connections(1)
@@ -42,15 +69,19 @@ mod tests {
         AppState { pool }
     }
 
-    async fn db_state() -> Option<AppState> {
+    async fn db_state() -> AppState {
         dotenvy::dotenv().ok();
-        let url = std::env::var("DATABASE_URL").ok()?;
+        let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL is not set");
         let pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&url)
             .await
-            .ok()?;
-        Some(AppState { pool })
+            .expect("postgres is not reachable");
+        sqlx::migrate!("./migrations")
+            .run(&pool)
+            .await
+            .expect("migrations failed");
+        AppState { pool }
     }
 
     async fn json_body(response: axum::response::Response) -> Value {
@@ -58,12 +89,14 @@ mod tests {
         serde_json::from_slice(&bytes).unwrap()
     }
 
+    #[ignore]
     #[tokio::test]
     async fn health_returns_ok_json() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip health_returns_ok_json: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let response = app(state)
             .oneshot(
@@ -109,14 +142,16 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_sale_returns_201() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_sale_returns_201: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
-        let response = app(state)
+        let response = app(state.clone())
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -138,17 +173,34 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CREATED);
         let body = json_body(response).await;
         assert_eq!(body["title"], "Вечерняя распродажа");
-        assert!(body["id"].is_string());
+
+        let id = uuid::Uuid::parse_str(body["id"].as_str().unwrap()).unwrap();
+        let saved = sqlx::query_as::<_, SavedSale>(
+            "SELECT title, starts_at, ends_at FROM sales WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+        assert_eq!(saved.title, "Вечерняя распродажа");
+        let starts_at: chrono::DateTime<chrono::Utc> = "2026-10-03T20:00:00Z".parse().unwrap();
+        let ends_at: chrono::DateTime<chrono::Utc> = "2026-10-03T22:00:00Z".parse().unwrap();
+        assert_eq!(saved.starts_at, starts_at);
+        assert_eq!(saved.ends_at, ends_at);
+        assert_eq!(count_sales(&state.pool).await, 1);
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_sale_rejects_inverted_window() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_sale_rejects_inverted_window: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
-        let response = app(state)
+        let response = app(state.clone())
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -169,14 +221,81 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(json_body(response).await, json!({ "error": "bad request" }));
+        assert_eq!(count_sales(&state.pool).await, 0);
     }
 
+    #[ignore]
+    #[tokio::test]
+    async fn create_sale_rejects_blank_title() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let response = app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/sales")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "title": "   ",
+                            "starts_at": "2026-10-03T20:00:00Z",
+                            "ends_at": "2026-10-03T22:00:00Z"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(count_sales(&state.pool).await, 0);
+    }
+
+    #[ignore]
+    #[tokio::test]
+    async fn create_sale_rejects_long_title() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let response = app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/sales")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "title": "а".repeat(201),
+                            "starts_at": "2026-10-03T20:00:00Z",
+                            "ends_at": "2026-10-03T22:00:00Z"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(count_sales(&state.pool).await, 0);
+    }
+
+    #[ignore]
     #[tokio::test]
     async fn create_product_returns_201() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_product_returns_201: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
         let sale = app(state.clone())
             .oneshot(
@@ -199,7 +318,7 @@ mod tests {
 
         let sale_id = json_body(sale).await["id"].as_str().unwrap().to_string();
 
-        let response = app(state)
+        let response = app(state.clone())
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -218,16 +337,32 @@ mod tests {
         assert_eq!(body["title"], "Наушники");
         assert_eq!(body["stock"], 10);
         assert_eq!(body["sale_id"], sale_id);
+
+        let id = uuid::Uuid::parse_str(body["id"].as_str().unwrap()).unwrap();
+        let saved = sqlx::query_as::<_, SavedProduct>(
+            "SELECT sale_id, title, stock FROM products WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+        assert_eq!(saved.sale_id.to_string(), sale_id);
+        assert_eq!(saved.title, "Наушники");
+        assert_eq!(saved.stock, 10);
+        assert_eq!(count_products(&state.pool).await, 1);
     }
 
+    #[ignore]
     #[tokio::test]
     async fn create_product_unknown_sale_returns_404() {
-        let Some(state) = db_state().await else {
-            eprintln!("skip create_product_unknown_sale_returns_404: no DATABASE_URL or DB");
-            return;
-        };
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
 
-        let response = app(state)
+        let response = app(state.clone())
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -243,5 +378,102 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert_eq!(json_body(response).await, json!({ "error": "not found" }));
+        assert_eq!(count_products(&state.pool).await, 0);
+    }
+
+    #[ignore]
+    #[tokio::test]
+    async fn create_product_rejects_negative_stock() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let sale = app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/sales")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "title": "Вечерняя распродажа",
+                            "starts_at": "2026-10-03T20:00:00Z",
+                            "ends_at": "2026-10-03T22:00:00Z"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let sale_id = json_body(sale).await["id"].as_str().unwrap().to_string();
+
+        let response = app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/sales/{sale_id}/products"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({ "title": "Наушники", "stock": -1 }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(count_products(&state.pool).await, 0);
+    }
+
+    #[ignore]
+    #[tokio::test]
+    async fn create_product_rejects_blank_title() {
+        let state = db_state().await;
+        sqlx::query("TRUNCATE TABLE products, sales")
+            .execute(&state.pool)
+            .await
+            .expect("truncate failed");
+
+        let sale = app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/sales")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "title": "Вечерняя распродажа",
+                            "starts_at": "2026-10-03T20:00:00Z",
+                            "ends_at": "2026-10-03T22:00:00Z"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let sale_id = json_body(sale).await["id"].as_str().unwrap().to_string();
+
+        let response = app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/sales/{sale_id}/products"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({ "title": "   ", "stock": 10 }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(count_products(&state.pool).await, 0);
     }
 }
