@@ -1,7 +1,6 @@
-use std::error::Error;
-
 use backend::{AppState, Config, app};
 use sqlx::postgres::PgPoolOptions;
+use std::error::Error;
 use tokio::net::TcpListener;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
