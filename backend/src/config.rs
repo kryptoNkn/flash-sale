@@ -1,17 +1,24 @@
 use std::env;
-
+use std::net::{Ipv4Addr, SocketAddrV4};
 use thiserror::Error;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
     pub host: String,
     pub port: u16,
+    pub database_url: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConfigError {
     #[error("PORT must be a number from 1 to 65535, got {0}")]
     InvalidPort(String),
+    #[error("DATABASE_URL is required")]
+    MissingDatabaseUrl,
+    #[error("HOST must be an IPv4 address, got {0}")]
+    InvalidHost(String),
+    #[error("bad request")]
+    BadRequest,
 }
 
 impl Config {
@@ -23,11 +30,21 @@ impl Config {
             Err(_) => 3000,
         };
 
-        Ok(Self { host, port })
+        let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
+
+        Ok(Self {
+            host,
+            port,
+            database_url,
+        })
     }
 
-    pub fn bind_addr(&self) -> String {
-        format!("{}:{}", self.host, self.port)
+    pub fn bind_addr(&self) -> Result<SocketAddrV4, ConfigError> {
+        let ip: Ipv4Addr = self
+            .host
+            .parse()
+            .map_err(|_| ConfigError::InvalidHost(self.host.clone()))?;
+        Ok(SocketAddrV4::new(ip, self.port))
     }
 }
 

@@ -1,7 +1,7 @@
 use axum::{
+    Json,
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use serde::Serialize;
 use thiserror::Error;
@@ -16,8 +16,22 @@ pub(crate) enum AppError {
     #[error("not found")]
     NotFound,
     #[error("internal error")]
-    #[allow(dead_code)]
     Internal,
+    #[error("bad request")]
+    BadRequest,
+}
+
+impl From<sqlx::Error> for AppError {
+    fn from(err: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(db) = &err {
+            if db.code().as_deref() == Some("23503") {
+                tracing::warn!(error = %err, "foreign key violation");
+                return AppError::NotFound;
+            }
+        }
+        tracing::error!(error = %err, "database error");
+        AppError::Internal
+    }
 }
 
 impl IntoResponse for AppError {
@@ -25,10 +39,20 @@ impl IntoResponse for AppError {
         let (status, message) = match self {
             AppError::NotFound => (StatusCode::NOT_FOUND, "not found"),
             AppError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+            AppError::BadRequest => (StatusCode::BAD_REQUEST, "bad request"),
         };
 
         (status, Json(ErrorBody { error: message })).into_response()
     }
+}
+
+pub(crate) fn parse_title(title: &str) -> Result<String, AppError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(AppError::BadRequest);
+    }
+
+    Ok(title.to_string())
 }
 
 pub(crate) async fn not_found() -> AppError {
