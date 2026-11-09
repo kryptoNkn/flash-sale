@@ -1,6 +1,7 @@
 use std::env;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use thiserror::Error;
+use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
@@ -19,6 +20,10 @@ pub enum ConfigError {
     InvalidHost(String),
     #[error("bad request")]
     BadRequest,
+    #[error("CUSTOMER_ID is required")]
+    MissingCustomerId,
+    #[error("CUSTOMER_ID must be a UUID, got {0}")]
+    InvalidCustomerId(String),
 }
 
 impl Config {
@@ -32,6 +37,9 @@ impl Config {
 
         let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
 
+        let customer_id = env::var("CUSTOMER_ID").map_err(|_| ConfigError::MissingCustomerId)?;
+        let customer_id = Uuid::parse_str(&customer_id).map_err(|_| ConfigError::InvalidCustomerId(customer_id))?;
+        
         Ok(Self {
             host,
             port,

@@ -27,6 +27,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(config.bind_addr()?).await?;
     info!(address = %listener.local_addr()?, "listening");
 
-    axum::serve(listener, app(AppState { pool })).await?;
+    axum::serve(
+        listener, 
+        app(AppState { 
+            pool,
+            customer_id: config.customer_id,
+        }),
+    )
+    .await?;
     Ok(())
 }
