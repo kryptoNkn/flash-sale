@@ -17,7 +17,7 @@ pub fn app(state: AppState) -> Router {
         .merge(sales::router())
         .merge(products::router())
         .merge(catalog::router())
-        .merge(orders::router)
+        .merge(orders::router())
         .fallback(error::not_found)
         .with_state(state)
 }

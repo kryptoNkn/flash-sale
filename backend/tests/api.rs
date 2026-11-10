@@ -38,7 +38,7 @@ async fn count_products(pool: &sqlx::PgPool) -> i64 {
 }
 
 fn lazy_state() -> AppState {
-    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL isn't set")
+    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL isn't set");
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .connect_lazy(&url)

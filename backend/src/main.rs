@@ -28,8 +28,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     info!(address = %listener.local_addr()?, "listening");
 
     axum::serve(
-        listener, 
-        app(AppState { 
+        listener,
+        app(AppState {
             pool,
             customer_id: config.customer_id,
         }),

@@ -8,6 +8,7 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub database_url: String,
+    pub customer_id: Uuid,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -43,6 +44,7 @@ impl Config {
             host,
             port,
             database_url,
+            customer_id,
         })
     }
 
