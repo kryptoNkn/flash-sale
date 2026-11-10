@@ -53,7 +53,7 @@ async fn catalog(
     Ok(Json(CatalogResponse { items }))
 }
 
-pub(crate) async fn catalog_item(
+async fn catalog_item(
     pool: &sqlx::PgPool,
     limit: i64,
     as_of: DateTime<Utc>,
