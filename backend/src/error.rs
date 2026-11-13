@@ -19,7 +19,7 @@ pub(crate) enum AppError {
     Internal,
     #[error("bad request")]
     BadRequest,
-    #[error("sale isn't active")]
+    #[error("sale is not active")]
     SaleNotActive,
     #[error("not enough stock")]
     NotEnoughStock,
@@ -46,7 +46,7 @@ impl IntoResponse for AppError {
             AppError::NotFound => (StatusCode::NOT_FOUND, "not found"),
             AppError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
             AppError::BadRequest => (StatusCode::BAD_REQUEST, "bad request"),
-            AppError::SaleNotActive => (StatusCode::CONFLICT, "sale isn't active"),
+            AppError::SaleNotActive => (StatusCode::CONFLICT, "sale is not active"),
             AppError::NotEnoughStock => (StatusCode::CONFLICT, "not enough stock"),
             AppError::IdempotencyKeyReused => (StatusCode::CONFLICT, "idempotency key reused"),
         };
