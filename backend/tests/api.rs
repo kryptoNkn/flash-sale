@@ -787,3 +787,120 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
     assert_eq!(left, 0);
     assert_eq!(orders, 1);
 }
+
+#[ignore]
+#[tokio::test]
+async fn order_save_failure_restores_stock() {
+    let setup = db_state().await;
+    clean(&setup.pool).await;
+
+    let customer_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000099").unwrap();
+    let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000011").unwrap();
+
+    sqlx::query(
+        r#"
+        INSERT INTO warehouses(id, name)
+        VALUES ($1, 'rollback')
+        ON CONFLICT (id) DO NOTHING
+        "#,
+    )
+    .bind(warehouse_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let sale_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sales(title, starts_at, ends_at)
+        VALUES('rollback sale', now() - interval '1 hour', now() + interval '1 hour')
+        RETURNING id
+        "#,
+    )
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let product_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO products (sale_id, title, stock)
+        VALUES ($1, 'Iphone 18', 5)
+        RETURNING id
+        "#,
+    )
+    .bind(sale_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let sku_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sku (product_id, price)
+        VALUES ($1, 150000)
+        RETURNING id
+        "#,
+    )
+    .bind(product_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    sqlx::query("INSERT INTO stock (sku_id, warehouse_id, available_quantity) VALUES ($1, $2, 5)")
+        .bind(sku_id)
+        .bind(warehouse_id)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+
+    let response = app(AppState {
+        pool: setup.pool.clone(),
+        customer_id,
+    })
+    .oneshot(
+        Request::builder()
+            .method("POST")
+            .uri("/orders")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({
+                    "idempotency_key": "rollback-order",
+                    "items": [{
+                        "sku_id": sku_id,
+                        "warehouse_id": warehouse_id,
+                        "quantity": 1
+                    }]
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    let left: i32 = sqlx::query_scalar(
+        r#"
+        SELECT available_quantity FROM stock
+        WHERE sku_id = $1 AND warehouse_id = $2
+        "#,
+    )
+    .bind(sku_id)
+    .bind(warehouse_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let orders: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*) FROM orders
+        WHERE customer_id = $1 AND idempotency_key = 'rollback-order'
+        "#,
+    )
+    .bind(customer_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    assert_eq!(left, 5);
+    assert_eq!(orders, 0);
+}

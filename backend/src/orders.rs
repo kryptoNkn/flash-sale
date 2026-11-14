@@ -134,11 +134,14 @@ async fn create_order(
             )
             .await;
         }
-        Err(err) => return Err(err.into()),
+        Err(err) => {
+            tx.rollback().await?;
+            return Err(err.into());
+        }
     };
 
     for item in &prepared {
-        sqlx::query(
+        if let Err(err) = sqlx::query(
             r#"
             INSERT INTO order_items (order_id, sku_id, warehouse_id, quantity, unit_price, title)
             VALUES ($1, $2, $3, $4, $5, $6)
@@ -151,7 +154,11 @@ async fn create_order(
         .bind(item.unit_price)
         .bind(&item.title)
         .execute(&mut *tx)
-        .await?;
+        .await
+        {
+            tx.rollback().await?;
+            return Err(err.into());
+        }
     }
 
     let order = OrderResponse {
