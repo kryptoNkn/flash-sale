@@ -722,7 +722,7 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
 
     let url = std::env::var("TEST_DATABASE_URL").unwrap();
     let pool = PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(20)
         .connect(&url)
         .await
         .unwrap();
@@ -732,7 +732,7 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
     };
 
     let mut handles = Vec::new();
-    for buyer in 0..10 {
+    for buyer in 0..20 {
         let state = state.clone();
         handles.push(tokio::spawn(async move {
             app(state)
@@ -769,7 +769,7 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
             status => panic!("unexpected status {status}"),
         }
     }
-    assert_eq!((created, conflict), (1, 9));
+    assert_eq!((created, conflict), (1, 19));
 
     let left: i32 = sqlx::query_scalar(
         "SELECT available_quantity FROM stock WHERE sku_id = $1 AND warehouse_id = $2",
