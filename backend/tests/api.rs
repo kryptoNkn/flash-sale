@@ -904,3 +904,194 @@ async fn order_save_failure_restores_stock() {
     assert_eq!(left, 5);
     assert_eq!(orders, 0);
 }
+
+async fn seed_sku(
+    pool: &sqlx::PgPool,
+    starts_hours: i32,
+    ends_hours: i32,
+    available: i32,
+) -> (uuid::Uuid, uuid::Uuid) {
+    let warehouse_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO warehouses (name)
+        VALUES ('order-checks')
+        RETURNING id
+        "#,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    let sale_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sales (title, starts_at, ends_at)
+        VALUES ('order checks', now() + $1 * interval '1 hour', now() + $2 * interval '1 hour')
+        RETURNING id
+        "#,
+    )
+    .bind(starts_hours)
+    .bind(ends_hours)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    let product_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO products (sale_id, title, stock)
+        VALUES ($1, 'Iphone 18 Pro', $2)
+        RETURNING id
+        "#,
+    )
+    .bind(sale_id)
+    .bind(available)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    let sku_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sku (product_id, price)
+        VALUES ($1, 1000)
+        RETURNING id
+        "#,
+    )
+    .bind(product_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        INSERT INTO stock (sku_id, warehouse_id, available_quantity)
+        VALUES ($1, $2, $3)
+        "#,
+    )
+    .bind(sku_id)
+    .bind(warehouse_id)
+    .bind(available)
+    .execute(pool)
+    .await
+    .unwrap();
+
+    (sku_id, warehouse_id)
+}
+
+fn order_request(
+    idempotency_key: &str,
+    sku_id: uuid::Uuid,
+    warehouse_id: uuid::Uuid,
+    quantity: i32,
+) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/orders")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "idempotency_key": idempotency_key,
+                "items": [{
+                    "sku_id": sku_id,
+                    "warehouse_id": warehouse_id,
+                    "quantity": quantity,
+                }]
+            })
+            .to_string(),
+        ))
+        .unwrap()
+}
+
+async fn stock_of(pool: &sqlx::PgPool, sku_id: uuid::Uuid, warehouse_id: uuid::Uuid) -> i32 {
+    sqlx::query_scalar(
+        r#"
+        SELECT available_quantity 
+        FROM stock 
+        WHERE sku_id = $1 AND warehouse_id = $2
+        "#,
+    )
+    .bind(sku_id)
+    .bind(warehouse_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[ignore]
+#[tokio::test]
+async fn order_rejects_non_positive_quantity() {
+    let state = db_state().await;
+    let sku_id = uuid::Uuid::nil();
+    let warehouse_id = uuid::Uuid::nil();
+
+    for quantity in [0, -1] {
+        let response = app(state.clone())
+            .oneshot(order_request(
+                "bad-quantity",
+                sku_id,
+                warehouse_id,
+                quantity,
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(json_body(response).await, json!({ "error": "bad request" }));
+    }
+}
+
+#[ignore]
+#[tokio::test]
+async fn order_rejects_missing_sku() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let response = app(state.clone())
+        .oneshot(order_request(
+            "missing-sku",
+            uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000077").unwrap(),
+            uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000078").unwrap(),
+            1,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_body(response).await, json!({ "error": "not found" }));
+}
+
+#[ignore]
+#[tokio::test]
+async fn order_rejects_inactive_sale() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, 1, 2, 5).await;
+
+    let response = app(state.clone())
+        .oneshot(order_request("inactive-sale", sku_id, warehouse_id, 1))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "sale is not active" })
+    );
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 5);
+}
+
+#[ignore]
+#[tokio::test]
+async fn order_rejects_insufficient_stock() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 1).await;
+    let response = app(state.clone())
+        .oneshot(order_request("not-enough", sku_id, warehouse_id, 2))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "not enough stock" })
+    );
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
+}
