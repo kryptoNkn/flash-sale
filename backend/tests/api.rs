@@ -1099,8 +1099,8 @@ async fn order_rejects_insufficient_stock() {
 #[ignore]
 #[tokio::test]
 async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
-    let state = db_state().await;
-    clean(&state.pool).await;
+    let setup = db_state().await;
+    clean(&setup.pool).await;
 
     sqlx::query(
         r#"
@@ -1139,7 +1139,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     .await
     .unwrap();
 
-    let warehouse_id = uuid::Uuid:parse_str("00000000-0000-0000-0000-000000000010").unwrap();
+    let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000010").unwrap();
     sqlx::query(
         r#"
         INSERT INTO warehouses (id, name)
@@ -1222,12 +1222,12 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
                 )
                 .await
                 .unwrap()
-                .status()
+                .status();
             (status, quantity)
         }));
     }
 
-    let mut created = 0
+    let mut created = 0;
     let mut sold = 0;
     let mut rejected = Vec::new();
     for handle in handlers {
@@ -1241,7 +1241,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
         }
     }
 
-    assert_eq!(created + rejected.len(), 20);
+    assert_eq!(created as usize + rejected.len(), 20);
 
     let left: i32 = sqlx::query_scalar(
         "SELECT available_quantity FROM stock WHERE sku_id = $1 AND warehouse_id = $2"
