@@ -1095,3 +1095,181 @@ async fn order_rejects_insufficient_stock() {
     );
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
 }
+
+#[ignore]
+#[tokio::test]
+async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    sqlx::query(
+        r#"
+        DELETE FROM order_items
+        WHERE order_id IN (
+            SELECT id
+            FROM orders
+            WHERE idempotency_key LIKE 'mixed-%'
+        )
+        "#
+    )
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        DELETE FROM orders
+        WHERE idempotency_key LIKE 'mixed-%'
+        "#
+    )
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let customer_id = setup.customer_id;
+    sqlx::query(
+        r#"
+        INSERT INTO users(id, username, email, role, hash_password)
+        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
+        ON CONFLICT (id) DO NOTHING
+        "#
+    )
+    .bind(customer_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let warehouse_id = uuid::Uuid:parse_str("00000000-0000-0000-0000-000000000010").unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO warehouses (id, name)
+        VALUES ($1, 'main') 
+        ON CONFLICT (id) DO NOTHING
+        "#
+    )
+    .bind(warehouse_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let sale_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sales (title, starts_at, ends_at)
+        VALUES ('mixed sale', now() - interval '1 hour', now() + interval '1 hour')
+        RETURNING id
+        "#,
+    )
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let product_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO products (sale_id, title, stock) VALUES ($1, 'Наушники', 10) RETURNING id",
+    )
+    .bind(sale_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let sku_id: uuid::Uuid =
+        sqlx::query_scalar("INSERT INTO sku (product_id, price) VALUES ($1, 1000) RETURNING id")
+            .bind(product_id)
+            .fetch_one(&setup.pool)
+            .await
+            .unwrap();
+
+    sqlx::query("INSERT INTO stock (sku_id, warehouse_id, available_quantity) VALUES ($1, $2, 10)")
+        .bind(sku_id)
+        .bind(warehouse_id)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+
+    let url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let pool = PgPoolOptions::new()
+        .max_connections(20)
+        .connect(&url)
+        .await
+        .unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        customer_id,
+    };
+
+    let mut handlers = Vec::new();
+    for buyer in 0..20 {
+        let state = state.clone();
+        let quantity = (buyer % 3) + 1;
+        handlers.push(tokio::spawn(async move {
+            let status = app(state)
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/orders")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "idempotency_key": format!("mixed-{buyer}"),
+                                "items": [{
+                                    "sku_id": sku_id,
+                                    "warehouse_id": warehouse_id,
+                                    "quantity": quantity
+                                }]
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            (status, quantity)
+        }));
+    }
+
+    let mut created = 0
+    let mut sold = 0;
+    let mut rejected = Vec::new();
+    for handle in handlers {
+        match handle.await.unwrap() {
+            (StatusCode::CREATED, quantity) => {
+                created += 1;
+                sold += quantity;
+            }
+            (StatusCode::CONFLICT, quantity) => rejected.push(quantity),
+            (status, _) => panic!("unexpected status {status}"),
+        }
+    }
+
+    assert_eq!(created + rejected.len(), 20);
+
+    let left: i32 = sqlx::query_scalar(
+        "SELECT available_quantity FROM stock WHERE sku_id = $1 AND warehouse_id = $2"
+    )
+    .bind(sku_id)
+    .bind(warehouse_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let orders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE idempotency_key LIKE 'mixed-%'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let sold_in_db: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(quantity), 0)
+        FROM order_items
+        WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key LIKE 'mixed-%')
+        "#,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(sold + left, 10);
+    assert_eq!(orders, i64::from(created));
+    assert_eq!(sold_in_db, i64::from(sold));
+    assert!(rejected.iter().all(|quantity| *quantity > left));
+}
