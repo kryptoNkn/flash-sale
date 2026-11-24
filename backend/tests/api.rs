@@ -790,6 +790,190 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
 
 #[ignore]
 #[tokio::test]
+async fn two_app_instances_cannot_oversell_shared_stock() {
+    let setup = db_state().await;
+    clean(&setup.pool).await;
+
+    sqlx::query(
+        r#"
+        DELETE FROM order_items 
+        WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key LIKE 'instance-%')
+        "#
+    )
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        DELETE FROM orders WHERE idempotency_key LIKE 'instance-%'
+        "#
+    )
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let customer_id = setup.customer_id;
+    sqlx::query(
+        r#"
+        INSERT INTO users (id, username, email, role, hash_password)
+        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
+        ON CONFLICT (id) DO NOTHING
+        "#
+    )
+    .bind(customer_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000010").unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO warehouses(id, name)
+        VALUES ($1, 'main')
+        ON CONFLICT (id) DO NOTHING
+        "#
+    )
+    .bind(warehouse_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let sale_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sales (title, starts_at, ends_at)
+        VALUES ('two instances', now() - interval '1 hour', now() + interval '1 hour')
+        RETURNING id
+        "#
+    )
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let product_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO products (sale_id, title, stock)
+        VALUES ($1, 'Iphone 16 Pro', 1)
+        RETURNING id
+        "#
+    )
+    .bind(sale_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let sku_id: uuid::Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO sku (product_id, price)
+        VALUES ($1, 100000)
+        RETURNING id
+        "#
+    )
+    .bind(product_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        INSERT INTO stock (sku_id, warehouse_id, available_quantity)
+        VALUES ($1, $2, 1)
+        "#
+    )
+    .bind(sku_id)
+    .bind(warehouse_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let mut instances = Vec::new();
+    for _ in 0..2 {
+        let pool = PgPoolOptions::new()
+            .max_connections(10)
+            .connect(&url)
+            .await
+            .unwrap();
+
+        instances.push(AppState {
+            pool,
+            customer_id,
+        });
+    }
+
+    let mut handles = Vec::new();
+    for (instance, state) in instances.into_iter().enumerate() {
+        for buyer in 0..10 {
+            let state = state.clone();
+            handles.push(tokio::spawn(async move {
+                app(state)
+                    .oneshot(
+                        Request::builder()
+                        .method("POST")
+                        .uri("/orders")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "idempotency_key": format!("instance-{instance}-{buyer}"),
+                                "items": [{
+                                    "sku_id": sku_id,
+                                    "warehouse_id": warehouse_id,
+                                    "quantity": 1
+                                }]
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                    )
+                    .await
+                    .unwrap()
+                    .status()
+            }));
+        }
+    }
+
+    let mut created = 0;
+    let mut conflict = 0;
+    for handle in handles {
+        match handle.await.unwrap() {
+            StatusCode::CREATED => created += 1,
+            StatusCode::CONFLICT => conflict += 1,
+            status => panic!("unexpected status {status}"),
+        }
+    }
+
+    assert_eq!((created, conflict), (1,19));
+
+    let left: i32 = sqlx::query_scalar(
+        r#"
+        SELECT available_quantity
+        FROM stock
+        WHERE sku_id = $1 AND warehouse_id = $2
+        "#
+    )
+    .bind(sku_id)
+    .bind(warehouse_id)
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    let orders: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)
+        FROM orders
+        WHERE idempotency_key LIKE 'instance-%'
+        "#
+    )
+    .fetch_one(&setup.pool)
+    .await
+    .unwrap();
+
+    assert_eq!(left, 0);
+    assert_eq!(orders, 1);
+}
+
+#[ignore]
+#[tokio::test]
 async fn order_save_failure_restores_stock() {
     let setup = db_state().await;
     clean(&setup.pool).await;
