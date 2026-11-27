@@ -1457,3 +1457,34 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     assert_eq!(sold_in_db, i64::from(sold));
     assert!(rejected.iter().all(|quantity| *quantity > left));
 }
+
+#[ignore]
+#[tokio::test]
+async fn same_idempotency_key_replays_order_and_rejects_other_items() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
+
+    let first = app(state.clone())
+        .oneshot(order_request("same-key", sku_id, warehouse_id, 1))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let created = json_body(first).await;
+
+    let replay = app(state.clone())
+        .oneshot(order_request("same-key", sku_id, warehouse_id, 1))
+        .await
+        .unwrap();
+    assert_eq!(replay.status(), StatusCode::OK);
+    assert_eq!(json_body(replay).await, created);
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
+
+    let other = app(state.clone())
+        .oneshot(order_request("same-key", sku_id, warehouse_id, 2))
+        .await
+        .unwrap();
+    assert_eq!(other.status(), StatusCode::CONFLICT);
+    assert_eq!(json_body(other).await, json!({ "error": "idempotency key reused" }));
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
+}
