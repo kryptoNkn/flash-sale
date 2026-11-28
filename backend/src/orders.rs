@@ -99,7 +99,26 @@ async fn create_order(
         return Ok((StatusCode::OK, Json(order)));
     }
 
-    let prepared = reserve_items(&mut tx, &items).await?;
+    let prepared = match reserve_items(&mut tx, &items).await {
+        Ok(items) => items,
+        Err(AppError::NotEnoughStock) => {
+            tx.rollback().await?;
+            match find_order(&state.pool, state.customer_id, &idempotency_key).await? {
+                Some(_) => {
+                    return replay(
+                        &state.pool,
+                        state.customer_id,
+                        &idempotency_key,
+                        &request_hash,
+                    )
+                    .await;
+                }
+                None => return Err(AppError::NotEnoughStock),
+            }
+        }
+        Err(err) => return Err(err),
+    };
+
     let total_price = prepared.iter().try_fold(Decimal::ZERO, |total, item| {
         let line = item
             .unit_price

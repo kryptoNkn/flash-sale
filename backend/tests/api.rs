@@ -1463,6 +1463,22 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
 async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     let state = db_state().await;
     clean(&state.pool).await;
+
+    sqlx::query(
+        r#"
+        DELETE FROM order_items
+        WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key = 'same-key')
+        "#
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM orders WHERE idempotency_key = 'same-key'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
     let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
 
     let first = app(state.clone())
@@ -1487,4 +1503,106 @@ async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     assert_eq!(other.status(), StatusCode::CONFLICT);
     assert_eq!(json_body(other).await, json!({ "error": "idempotency key reused" }));
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
+}
+
+#[ignore]
+#[tokio::test]
+async fn concurrent_retries_of_the_same_key_create_one_order() {
+    let setup = db_state().await;
+    clean(&setup.pool).await;
+
+    sqlx::query(
+        r#"
+        DELETE FROM order_items
+        WHERE order_id IN (
+            SELECT id FROM orders
+            WHERE idempotency_key = 'same-key-race'
+        )
+        "#
+    )
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        DELETE FROM orders
+        WHERE idempotency_key = 'same-key-race'
+        "#
+    )
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        INSERT INTO users (id, username, email, role, hash_password)
+        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
+        ON CONFLICT (id) DO NOTHING
+        "#
+    )
+    .bind(setup.customer_id)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+
+    let (sku_id, warehouse_id) = seed_sku(&setup.pool, -1, 1, 1).await;
+    let url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&url)
+        .await
+        .unwrap();
+
+    let state = AppState {
+        pool: pool.clone(),
+        customer_id: setup.customer_id,
+    };
+
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let state = state.clone();
+        let request = order_request("same-key-race", sku_id, warehouse_id, 1);
+
+        handles.push(tokio::spawn(async move {
+            let response = app(state).oneshot(request).await.unwrap();
+            (response.status(), json_body(response).await)
+        }));
+    }
+
+    let mut created = 0;
+    let mut created_body = None;
+    let mut replays = Vec::new();
+
+    for handle in handles {
+        let (status, body) = handle.await.unwrap();
+
+        match status {
+            StatusCode::CREATED => {
+                created += 1;
+                created_body = Some(body);
+            }
+            StatusCode::OK => replays.push(body),
+            status => panic!("unexpected status {status}: {body}"),
+        }
+    }
+
+    let created_body = created_body.unwrap();
+    assert_eq!(created, 1);
+    assert_eq!(replays.len(), 7);
+    assert!(replays.iter().all(|body| body == &created_body));
+    assert_eq!(stock_of(&pool, sku_id, warehouse_id).await, 0);
+
+    let orders: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*) 
+        FROM orders
+        WHERE idempotency_key = 'same-key-race'
+        "#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(orders, 1);
 }
