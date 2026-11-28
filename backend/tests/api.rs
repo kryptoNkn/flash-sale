@@ -7,7 +7,7 @@ use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
 use backend::{AppState, app};
-use common::{clean, db_state, json_body};
+use common::{clean, db_state, delete_orders_by_key, json_body, lazy_state};
 
 #[derive(sqlx::FromRow)]
 struct SavedSale {
@@ -35,18 +35,6 @@ async fn count_products(pool: &sqlx::PgPool) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
-}
-
-fn lazy_state() -> AppState {
-    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL isn't set");
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect_lazy(&url)
-        .expect("lazy pool");
-    AppState {
-        pool,
-        customer_id: uuid::Uuid::nil(),
-    }
 }
 
 #[ignore]
@@ -657,16 +645,7 @@ async fn catalog_orders_by_start_then_created_at_then_id() {
 async fn ten_buyers_cannot_oversell_the_last_item() {
     let setup = db_state().await;
     clean(&setup.pool).await;
-    sqlx::query(
-        "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key LIKE 'buyer-%')",
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
-    sqlx::query("DELETE FROM orders WHERE idempotency_key LIKE 'buyer-%'")
-        .execute(&setup.pool)
-        .await
-        .unwrap();
+    delete_orders_by_key(&setup.pool, "buyer-%").await;
 
     let customer_id = setup.customer_id;
     sqlx::query(
@@ -793,25 +772,7 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
 async fn two_app_instances_cannot_oversell_shared_stock() {
     let setup = db_state().await;
     clean(&setup.pool).await;
-
-    sqlx::query(
-        r#"
-        DELETE FROM order_items 
-        WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key LIKE 'instance-%')
-        "#
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
-
-    sqlx::query(
-        r#"
-        DELETE FROM orders WHERE idempotency_key LIKE 'instance-%'
-        "#
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    delete_orders_by_key(&setup.pool, "instance-%").await;
 
     let customer_id = setup.customer_id;
     sqlx::query(
@@ -1267,6 +1228,7 @@ async fn order_rejects_inactive_sale() {
 async fn order_rejects_insufficient_stock() {
     let state = db_state().await;
     clean(&state.pool).await;
+    delete_orders_by_key(&state.pool, "not-enough").await;
     let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 1).await;
     let response = app(state.clone())
         .oneshot(order_request("not-enough", sku_id, warehouse_id, 2))
@@ -1292,30 +1254,7 @@ async fn order_rejects_insufficient_stock() {
 async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     let setup = db_state().await;
     clean(&setup.pool).await;
-
-    sqlx::query(
-        r#"
-        DELETE FROM order_items
-        WHERE order_id IN (
-            SELECT id
-            FROM orders
-            WHERE idempotency_key LIKE 'mixed-%'
-        )
-        "#
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
-
-    sqlx::query(
-        r#"
-        DELETE FROM orders
-        WHERE idempotency_key LIKE 'mixed-%'
-        "#
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    delete_orders_by_key(&setup.pool, "mixed-%").await;
 
     let customer_id = setup.customer_id;
     sqlx::query(
@@ -1470,21 +1409,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
 async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     let state = db_state().await;
     clean(&state.pool).await;
-
-    sqlx::query(
-        r#"
-        DELETE FROM order_items
-        WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key = 'same-key')
-        "#
-    )
-    .execute(&state.pool)
-    .await
-    .unwrap();
-
-    sqlx::query("DELETE FROM orders WHERE idempotency_key = 'same-key'")
-        .execute(&state.pool)
-        .await
-        .unwrap();
+    delete_orders_by_key(&state.pool, "same-key").await;
 
     let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
 
@@ -1517,29 +1442,7 @@ async fn same_idempotency_key_replays_order_and_rejects_other_items() {
 async fn concurrent_retries_of_the_same_key_create_one_order() {
     let setup = db_state().await;
     clean(&setup.pool).await;
-
-    sqlx::query(
-        r#"
-        DELETE FROM order_items
-        WHERE order_id IN (
-            SELECT id FROM orders
-            WHERE idempotency_key = 'same-key-race'
-        )
-        "#
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
-
-    sqlx::query(
-        r#"
-        DELETE FROM orders
-        WHERE idempotency_key = 'same-key-race'
-        "#
-    )
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    delete_orders_by_key(&setup.pool, "same-key-race").await;
 
     sqlx::query(
         r#"

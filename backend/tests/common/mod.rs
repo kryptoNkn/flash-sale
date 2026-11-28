@@ -22,6 +22,18 @@ pub async fn db_state() -> AppState {
     }
 }
 
+pub fn lazy_state() -> AppState {
+    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL isn't set");
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_lazy(&url)
+        .expect("lazy pool");
+    AppState {
+        pool,
+        customer_id: uuid::Uuid::nil(),
+    }
+}
+
 pub async fn json_body(response: axum::response::Response) -> Value {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&bytes).unwrap()
@@ -32,4 +44,22 @@ pub async fn clean(pool: &sqlx::PgPool) {
         .execute(pool)
         .await
         .expect("truncate failed");
+}
+
+pub async fn delete_orders_by_key(pool: &sqlx::PgPool, key: &str) {
+    sqlx::query(
+        r#"
+        DELETE FROM order_items
+        WHERE order_id IN (SELECT id FROM orders WHERE idempotency_key LIKE $1)
+        "#,
+    )
+    .bind(key)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM orders WHERE idempotency_key LIKE $1")
+        .bind(key)
+        .execute(pool)
+        .await
+        .unwrap();
 }
