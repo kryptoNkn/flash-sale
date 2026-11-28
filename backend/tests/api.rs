@@ -1278,6 +1278,13 @@ async fn order_rejects_insufficient_stock() {
         json!({ "error": "not enough stock" })
     );
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
+
+    let retry = app(state.clone())
+        .oneshot(order_request("not-enough", sku_id, warehouse_id, 1))
+        .await
+        .unwrap();
+    assert_eq!(retry.status(), StatusCode::CREATED);
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 0);
 }
 
 #[ignore]
