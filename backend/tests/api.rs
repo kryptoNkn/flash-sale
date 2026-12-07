@@ -5,6 +5,7 @@ use axum::http::{Request, StatusCode};
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 use backend::{AppState, app};
 use common::{clean, db_state, delete_orders_by_key, json_body, lazy_state};
@@ -21,6 +22,105 @@ struct SavedProduct {
     sale_id: uuid::Uuid,
     title: String,
     stock: i32,
+}
+
+struct Session {
+    user_id: Uuid,
+    token: String,
+}
+
+async fn session(state: &AppState, email: &str, role: &str) -> Session {
+    let email = email.trim().to_lowercase();
+    let password = "password123";
+
+    sqlx::query(
+        r#"
+        DELETE FROM order_items
+        WHERE order_id IN (
+            SELECT orders.id
+            FROM orders
+            JOIN users ON users.id = orders.customer_id
+            WHERE users.email = $1
+        )
+        "#,
+    )
+    .bind(&email)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        DELETE FROM orders
+        WHERE customer_id IN (SELECT id FROM users WHERE email = $1)
+        "#,
+    )
+    .bind(&email)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM users WHERE email = $1")
+        .bind(&email)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+    let response = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": "buyer",
+                        "email": email,
+                        "password": password,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let user_id = json_body(response).await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    if role != "customer" {
+        sqlx::query("UPDATE users SET role = $1 WHERE email = $2")
+            .bind(role)
+            .bind(&email)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+    }
+
+    let response = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"email": email, "password": password}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let token = json_body(response).await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    Session { user_id, token }
 }
 
 async fn count_sales(pool: &sqlx::PgPool) -> i64 {
@@ -78,7 +178,13 @@ async fn unknown_route_returns_json_not_found() {
 
 #[tokio::test]
 async fn internal_error_does_not_leak_details() {
-    let response = app(lazy_state())
+    let mut state = lazy_state();
+    state.pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_lazy("postgres://flashsale:flashsale@127.0.0.1:1/flashsale_test")
+        .unwrap();
+
+    let response = app(state)
         .oneshot(
             Request::builder()
                 .uri("/health")
@@ -100,6 +206,7 @@ async fn internal_error_does_not_leak_details() {
 async fn create_sale_returns_201() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "sale-create@example.com", "admin").await;
 
     let response = app(state.clone())
         .oneshot(
@@ -107,6 +214,7 @@ async fn create_sale_returns_201() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "Вечерняя распродажа",
@@ -145,6 +253,7 @@ async fn create_sale_returns_201() {
 async fn create_sale_rejects_inverted_window() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "sale-inverted@example.com", "admin").await;
 
     let response = app(state.clone())
         .oneshot(
@@ -152,6 +261,7 @@ async fn create_sale_rejects_inverted_window() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "Сломанная акция",
@@ -175,6 +285,7 @@ async fn create_sale_rejects_inverted_window() {
 async fn create_sale_rejects_blank_title() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "sale-blank@example.com", "admin").await;
 
     let response = app(state.clone())
         .oneshot(
@@ -182,6 +293,7 @@ async fn create_sale_rejects_blank_title() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "   ",
@@ -204,6 +316,7 @@ async fn create_sale_rejects_blank_title() {
 async fn create_sale_rejects_long_title() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "sale-long-title@example.com", "admin").await;
 
     let response = app(state.clone())
         .oneshot(
@@ -211,6 +324,7 @@ async fn create_sale_rejects_long_title() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "а".repeat(201),
@@ -233,6 +347,8 @@ async fn create_sale_rejects_long_title() {
 async fn create_product_returns_201() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "product-admin@example.com", "admin").await;
+    let seller = session(&state, "product-seller@example.com", "seller").await;
 
     let sale = app(state.clone())
         .oneshot(
@@ -240,6 +356,7 @@ async fn create_product_returns_201() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "Вечерняя распродажа",
@@ -261,6 +378,7 @@ async fn create_product_returns_201() {
                 .method("POST")
                 .uri(format!("/sales/{sale_id}/products"))
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", seller.token))
                 .body(Body::from(
                     json!({ "title": "Наушники", "stock": 10 }).to_string(),
                 ))
@@ -295,6 +413,7 @@ async fn create_product_returns_201() {
 async fn create_product_unknown_sale_returns_404() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let seller = session(&state, "unknown-sale-seller@example.com", "seller").await;
 
     let response = app(state.clone())
         .oneshot(
@@ -302,6 +421,7 @@ async fn create_product_unknown_sale_returns_404() {
                 .method("POST")
                 .uri("/sales/11111111-1111-1111-1111-111111111111/products")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", seller.token))
                 .body(Body::from(
                     json!({ "title": "Наушники", "stock": 10 }).to_string(),
                 ))
@@ -320,6 +440,8 @@ async fn create_product_unknown_sale_returns_404() {
 async fn create_product_rejects_negative_stock() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "negative-stock-admin@example.com", "admin").await;
+    let seller = session(&state, "negative-stock-seller@example.com", "seller").await;
 
     let sale = app(state.clone())
         .oneshot(
@@ -327,6 +449,7 @@ async fn create_product_rejects_negative_stock() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "Вечерняя распродажа",
@@ -348,6 +471,7 @@ async fn create_product_rejects_negative_stock() {
                 .method("POST")
                 .uri(format!("/sales/{sale_id}/products"))
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", seller.token))
                 .body(Body::from(
                     json!({ "title": "Наушники", "stock": -1 }).to_string(),
                 ))
@@ -365,6 +489,8 @@ async fn create_product_rejects_negative_stock() {
 async fn create_product_rejects_blank_title() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let admin = session(&state, "blank-product-admin@example.com", "admin").await;
+    let seller = session(&state, "blank-product-seller@example.com", "seller").await;
 
     let sale = app(state.clone())
         .oneshot(
@@ -372,6 +498,7 @@ async fn create_product_rejects_blank_title() {
                 .method("POST")
                 .uri("/sales")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", admin.token))
                 .body(Body::from(
                     json!({
                         "title": "Вечерняя распродажа",
@@ -393,6 +520,7 @@ async fn create_product_rejects_blank_title() {
                 .method("POST")
                 .uri(format!("/sales/{sale_id}/products"))
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", seller.token))
                 .body(Body::from(
                     json!({ "title": "   ", "stock": 10 }).to_string(),
                 ))
@@ -646,19 +774,7 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
     let setup = db_state().await;
     clean(&setup.pool).await;
     delete_orders_by_key(&setup.pool, "buyer-%").await;
-
-    let customer_id = setup.customer_id;
-    sqlx::query(
-        r#"
-        INSERT INTO users (id, username, email, role, hash_password)
-        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
-        ON CONFLICT (id) DO NOTHING
-        "#,
-    )
-    .bind(customer_id)
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    let customer = session(&setup, "oversell-buyers@example.com", "customer").await;
 
     let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000010").unwrap();
     sqlx::query(
@@ -707,12 +823,13 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
         .unwrap();
     let state = AppState {
         pool: pool.clone(),
-        customer_id,
+        jwt_secret: setup.jwt_secret.clone(),
     };
 
     let mut handles = Vec::new();
     for buyer in 0..20 {
         let state = state.clone();
+        let token = customer.token.clone();
         handles.push(tokio::spawn(async move {
             app(state)
                 .oneshot(
@@ -720,6 +837,7 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
                         .method("POST")
                         .uri("/orders")
                         .header("content-type", "application/json")
+                        .header("authorization", format!("Bearer {token}"))
                         .body(Body::from(
                             json!({
                                 "idempotency_key": format!("buyer-{buyer}"),
@@ -774,18 +892,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
     clean(&setup.pool).await;
     delete_orders_by_key(&setup.pool, "instance-%").await;
 
-    let customer_id = setup.customer_id;
-    sqlx::query(
-        r#"
-        INSERT INTO users (id, username, email, role, hash_password)
-        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
-        ON CONFLICT (id) DO NOTHING
-        "#
-    )
-    .bind(customer_id)
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    let customer = session(&setup, "two-instances@example.com", "customer").await;
 
     let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000010").unwrap();
     sqlx::query(
@@ -858,7 +965,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
 
         instances.push(AppState {
             pool,
-            customer_id,
+            jwt_secret: setup.jwt_secret.clone(),
         });
     }
 
@@ -866,6 +973,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
     for (instance, state) in instances.into_iter().enumerate() {
         for buyer in 0..10 {
             let state = state.clone();
+            let token = customer.token.clone();
             handles.push(tokio::spawn(async move {
                 app(state)
                     .oneshot(
@@ -873,6 +981,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
                         .method("POST")
                         .uri("/orders")
                         .header("content-type", "application/json")
+                        .header("authorization", format!("Bearer {token}"))
                         .body(Body::from(
                             json!({
                                 "idempotency_key": format!("instance-{instance}-{buyer}"),
@@ -938,8 +1047,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
 async fn order_save_failure_restores_stock() {
     let setup = db_state().await;
     clean(&setup.pool).await;
-
-    let customer_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000099").unwrap();
+    let customer = session(&setup, "rollback-order@example.com", "customer").await;
     let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000011").unwrap();
 
     sqlx::query(
@@ -996,15 +1104,24 @@ async fn order_save_failure_restores_stock() {
         .await
         .unwrap();
 
+    // Keep a valid token but remove its user so the order insert fails its FK
+    // after stock has been tentatively reserved inside the transaction.
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(customer.user_id)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+
     let response = app(AppState {
         pool: setup.pool.clone(),
-        customer_id,
+        jwt_secret: setup.jwt_secret.clone(),
     })
     .oneshot(
         Request::builder()
             .method("POST")
             .uri("/orders")
             .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {}", customer.token))
             .body(Body::from(
                 json!({
                     "idempotency_key": "rollback-order",
@@ -1041,7 +1158,7 @@ async fn order_save_failure_restores_stock() {
         WHERE customer_id = $1 AND idempotency_key = 'rollback-order'
         "#,
     )
-    .bind(customer_id)
+    .bind(customer.user_id)
     .fetch_one(&setup.pool)
     .await
     .unwrap();
@@ -1126,11 +1243,13 @@ fn order_request(
     sku_id: uuid::Uuid,
     warehouse_id: uuid::Uuid,
     quantity: i32,
+    token: &str,
 ) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri("/orders")
         .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {token}"))
         .body(Body::from(
             json!({
                 "idempotency_key": idempotency_key,
@@ -1164,6 +1283,7 @@ async fn stock_of(pool: &sqlx::PgPool, sku_id: uuid::Uuid, warehouse_id: uuid::U
 #[tokio::test]
 async fn order_rejects_non_positive_quantity() {
     let state = db_state().await;
+    let customer = session(&state, "bad-quantity@example.com", "customer").await;
     let sku_id = uuid::Uuid::nil();
     let warehouse_id = uuid::Uuid::nil();
 
@@ -1174,6 +1294,7 @@ async fn order_rejects_non_positive_quantity() {
                 sku_id,
                 warehouse_id,
                 quantity,
+                &customer.token,
             ))
             .await
             .unwrap();
@@ -1188,6 +1309,7 @@ async fn order_rejects_non_positive_quantity() {
 async fn order_rejects_missing_sku() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let customer = session(&state, "missing-sku@example.com", "customer").await;
 
     let response = app(state.clone())
         .oneshot(order_request(
@@ -1195,6 +1317,7 @@ async fn order_rejects_missing_sku() {
             uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000077").unwrap(),
             uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000078").unwrap(),
             1,
+            &customer.token,
         ))
         .await
         .unwrap();
@@ -1208,10 +1331,17 @@ async fn order_rejects_missing_sku() {
 async fn order_rejects_inactive_sale() {
     let state = db_state().await;
     clean(&state.pool).await;
+    let customer = session(&state, "inactive-sale@example.com", "customer").await;
     let (sku_id, warehouse_id) = seed_sku(&state.pool, 1, 2, 5).await;
 
     let response = app(state.clone())
-        .oneshot(order_request("inactive-sale", sku_id, warehouse_id, 1))
+        .oneshot(order_request(
+            "inactive-sale",
+            sku_id,
+            warehouse_id,
+            1,
+            &customer.token,
+        ))
         .await
         .unwrap();
 
@@ -1229,9 +1359,16 @@ async fn order_rejects_insufficient_stock() {
     let state = db_state().await;
     clean(&state.pool).await;
     delete_orders_by_key(&state.pool, "not-enough").await;
+    let customer = session(&state, "not-enough@example.com", "customer").await;
     let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 1).await;
     let response = app(state.clone())
-        .oneshot(order_request("not-enough", sku_id, warehouse_id, 2))
+        .oneshot(order_request(
+            "not-enough",
+            sku_id,
+            warehouse_id,
+            2,
+            &customer.token,
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::CONFLICT);
@@ -1242,7 +1379,13 @@ async fn order_rejects_insufficient_stock() {
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
 
     let retry = app(state.clone())
-        .oneshot(order_request("not-enough", sku_id, warehouse_id, 1))
+        .oneshot(order_request(
+            "not-enough",
+            sku_id,
+            warehouse_id,
+            1,
+            &customer.token,
+        ))
         .await
         .unwrap();
     assert_eq!(retry.status(), StatusCode::CREATED);
@@ -1255,19 +1398,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     let setup = db_state().await;
     clean(&setup.pool).await;
     delete_orders_by_key(&setup.pool, "mixed-%").await;
-
-    let customer_id = setup.customer_id;
-    sqlx::query(
-        r#"
-        INSERT INTO users(id, username, email, role, hash_password)
-        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
-        ON CONFLICT (id) DO NOTHING
-        "#
-    )
-    .bind(customer_id)
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    let customer = session(&setup, "mixed-orders@example.com", "customer").await;
 
     let warehouse_id = uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000010").unwrap();
     sqlx::query(
@@ -1323,12 +1454,13 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
         .unwrap();
     let state = AppState {
         pool: pool.clone(),
-        customer_id,
+        jwt_secret: setup.jwt_secret.clone(),
     };
 
     let mut handlers = Vec::new();
-    for buyer in 0..20 {
+    for buyer in 0_i32..20 {
         let state = state.clone();
+        let token = customer.token.clone();
         let quantity = (buyer % 3) + 1;
         handlers.push(tokio::spawn(async move {
             let status = app(state)
@@ -1337,6 +1469,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
                         .method("POST")
                         .uri("/orders")
                         .header("content-type", "application/json")
+                        .header("authorization", format!("Bearer {token}"))
                         .body(Body::from(
                             json!({
                                 "idempotency_key": format!("mixed-{buyer}"),
@@ -1410,18 +1543,19 @@ async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     let state = db_state().await;
     clean(&state.pool).await;
     delete_orders_by_key(&state.pool, "same-key").await;
+    let customer = session(&state, "same-key@example.com", "customer").await;
 
     let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
 
     let first = app(state.clone())
-        .oneshot(order_request("same-key", sku_id, warehouse_id, 1))
+        .oneshot(order_request("same-key", sku_id, warehouse_id, 1, &customer.token))
         .await
         .unwrap();
     assert_eq!(first.status(), StatusCode::CREATED);
     let created = json_body(first).await;
 
     let replay = app(state.clone())
-        .oneshot(order_request("same-key", sku_id, warehouse_id, 1))
+        .oneshot(order_request("same-key", sku_id, warehouse_id, 1, &customer.token))
         .await
         .unwrap();
     assert_eq!(replay.status(), StatusCode::OK);
@@ -1429,7 +1563,7 @@ async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
 
     let other = app(state.clone())
-        .oneshot(order_request("same-key", sku_id, warehouse_id, 2))
+        .oneshot(order_request("same-key", sku_id, warehouse_id, 2, &customer.token))
         .await
         .unwrap();
     assert_eq!(other.status(), StatusCode::CONFLICT);
@@ -1443,18 +1577,7 @@ async fn concurrent_retries_of_the_same_key_create_one_order() {
     let setup = db_state().await;
     clean(&setup.pool).await;
     delete_orders_by_key(&setup.pool, "same-key-race").await;
-
-    sqlx::query(
-        r#"
-        INSERT INTO users (id, username, email, role, hash_password)
-        VALUES ($1, 'local-customer', 'local-customer@example.com', 'customer', 'dev-only')
-        ON CONFLICT (id) DO NOTHING
-        "#
-    )
-    .bind(setup.customer_id)
-    .execute(&setup.pool)
-    .await
-    .unwrap();
+    let customer = session(&setup, "same-key-race@example.com", "customer").await;
 
     let (sku_id, warehouse_id) = seed_sku(&setup.pool, -1, 1, 1).await;
     let url = std::env::var("TEST_DATABASE_URL").unwrap();
@@ -1466,13 +1589,19 @@ async fn concurrent_retries_of_the_same_key_create_one_order() {
 
     let state = AppState {
         pool: pool.clone(),
-        customer_id: setup.customer_id,
+        jwt_secret: setup.jwt_secret.clone(),
     };
 
     let mut handles = Vec::new();
     for _ in 0..8 {
         let state = state.clone();
-        let request = order_request("same-key-race", sku_id, warehouse_id, 1);
+        let request = order_request(
+            "same-key-race",
+            sku_id,
+            warehouse_id,
+            1,
+            &customer.token,
+        );
 
         handles.push(tokio::spawn(async move {
             let response = app(state).oneshot(request).await.unwrap();
@@ -1515,4 +1644,85 @@ async fn concurrent_retries_of_the_same_key_create_one_order() {
     .unwrap();
 
     assert_eq!(orders, 1);
+}
+
+#[ignore]
+#[tokio::test]
+async fn order_customer_comes_from_the_token() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let customer = session(&state, "token-buyer@example.com", "customer").await;
+    let seller = session(&state, "token-seller@example.com", "seller").await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1,5).await;
+
+    let missing = app(state.clone())
+        .oneshot(order_request("no-token", sku_id, warehouse_id, 1, ""))
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+
+    let forbidden = app(state.clone())
+        .oneshot(order_request(
+            "seller-order",
+            sku_id,
+            warehouse_id,
+            1,
+            &seller.token,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created = app(state.clone())
+        .oneshot(order_request(
+            "token-order",
+            sku_id,
+            warehouse_id,
+            1,
+            &customer.token,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+
+    let customer_id: uuid::Uuid = sqlx::query_scalar(
+        "SELECT customer_id FROM orders WHERE idempotency_key = 'token-order'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(customer_id, customer.user_id);
+}
+
+#[ignore]
+#[tokio::test]
+async fn duplicate_email_is_conflict() {
+    let state = db_state().await;
+    let _ = session(&state, "same@example.com", "customer").await;
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": "other",
+                        "email": "same@example.com",
+                        "password": "password123",
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "email already registered" })
+    );
 }

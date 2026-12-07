@@ -25,6 +25,12 @@ pub(crate) enum AppError {
     NotEnoughStock,
     #[error("idempotency key reused")]
     IdempotencyKeyReused,
+    #[error("unauthorized")]
+    Unauthorized,
+    #[error("forbidden")]
+    Forbidden,
+    #[error("email already registered")]
+    EmailTaken,
 }
 
 impl From<sqlx::Error> for AppError {
@@ -49,6 +55,9 @@ impl IntoResponse for AppError {
             AppError::SaleNotActive => (StatusCode::CONFLICT, "sale is not active"),
             AppError::NotEnoughStock => (StatusCode::CONFLICT, "not enough stock"),
             AppError::IdempotencyKeyReused => (StatusCode::CONFLICT, "idempotency key reused"),
+            AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            AppError::EmailTaken => (StatusCode::CONFLICT, "email already registered"),
         };
 
         (status, Json(ErrorBody { error: message })).into_response()

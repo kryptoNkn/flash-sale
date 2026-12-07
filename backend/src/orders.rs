@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::state::AppState;
+use crate::auth::{AuthUser, Role};
 
 #[derive(Deserialize)]
 struct CreateOrder {
@@ -67,8 +68,10 @@ pub fn router() -> Router<AppState> {
 
 async fn create_order(
     State(state): State<AppState>,
+    auth: AuthUser,
     Json(body): Json<CreateOrder>,
 ) -> Result<(StatusCode, Json<OrderResponse>), AppError> {
+    let customer_id = auth.require(Role::Customer)?.id;
     let idempotency_key = body.idempotency_key.trim().to_string();
     if idempotency_key.is_empty() || body.items.is_empty() {
         return Err(AppError::BadRequest);
@@ -90,7 +93,7 @@ async fn create_order(
     let request_hash = request_hash(&items);
     let mut tx = state.pool.begin().await?;
 
-    if let Some(existing) = find_order(&mut *tx, state.customer_id, &idempotency_key).await? {
+    if let Some(existing) = find_order(&mut *tx, customer_id, &idempotency_key).await? {
         if existing.request_hash != request_hash {
             return Err(AppError::IdempotencyKeyReused);
         }
@@ -103,11 +106,11 @@ async fn create_order(
         Ok(items) => items,
         Err(AppError::NotEnoughStock) => {
             tx.rollback().await?;
-            match find_order(&state.pool, state.customer_id, &idempotency_key).await? {
+            match find_order(&state.pool, customer_id, &idempotency_key).await? {
                 Some(_) => {
                     return replay(
                         &state.pool,
-                        state.customer_id,
+                        customer_id,
                         &idempotency_key,
                         &request_hash,
                     )
@@ -134,7 +137,7 @@ async fn create_order(
         RETURNING id, request_hash, total_price, created_at
         "#,
     )
-    .bind(state.customer_id)
+    .bind(customer_id)
     .bind(&idempotency_key)
     .bind(&request_hash)
     .bind(total_price)
@@ -147,7 +150,7 @@ async fn create_order(
             tx.rollback().await?;
             return replay(
                 &state.pool,
-                state.customer_id,
+                customer_id,
                 &idempotency_key,
                 &request_hash,
             )

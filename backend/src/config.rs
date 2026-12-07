@@ -1,14 +1,13 @@
 use std::env;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use thiserror::Error;
-use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
     pub host: String,
     pub port: u16,
     pub database_url: String,
-    pub customer_id: Uuid,
+    pub jwt_secret: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -19,10 +18,10 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("HOST must be an IPv4 address, got {0}")]
     InvalidHost(String),
-    #[error("CUSTOMER_ID is required")]
-    MissingCustomerId,
-    #[error("CUSTOMER_ID must be a UUID, got {0}")]
-    InvalidCustomerId(String),
+    #[error("JWT_SECRET is required")]
+    MissingJwtSecret,
+    #[error("JWT_SECRET must be at least 32 characters")]
+    JwtSecretTooShort,
 }
 
 impl Config {
@@ -36,15 +35,16 @@ impl Config {
 
         let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
 
-        let customer_id = env::var("CUSTOMER_ID").map_err(|_| ConfigError::MissingCustomerId)?;
-        let customer_id = Uuid::parse_str(&customer_id)
-            .map_err(|_| ConfigError::InvalidCustomerId(customer_id))?;
+        let jwt_secret = env::var("JWT_SECRET").map_err(|_| ConfigError::MissingJwtSecret)?;
+        if jwt_secret.chars().count() < 32 {
+            return Err(ConfigError::JwtSecretTooShort);
+        }
 
         Ok(Self {
             host,
             port,
             database_url,
-            customer_id,
+            jwt_secret,
         })
     }
 

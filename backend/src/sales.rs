@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::error::{AppError, parse_title};
 use crate::state::AppState;
+use crate::auth::{AuthUser, Role};
 
 #[derive(Deserialize)]
 struct CreateSale {
@@ -29,8 +30,10 @@ pub fn router() -> Router<AppState> {
 
 async fn create_sale(
     State(state): State<AppState>,
+    auth: AuthUser,
     Json(body): Json<CreateSale>,
 ) -> Result<(StatusCode, Json<Sale>), AppError> {
+    auth.require(Role::Admin)?;
     if body.ends_at <= body.starts_at {
         return Err(AppError::BadRequest);
     }

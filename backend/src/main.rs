@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         listener,
         app(AppState {
             pool,
-            customer_id: config.customer_id,
+            jwt_secret: config.jwt_secret,
         }),
     )
     .await?;

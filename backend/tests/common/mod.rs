@@ -1,8 +1,9 @@
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::postgres::PgPoolOptions;
-
 use backend::AppState;
+
+pub const JWT_SECRET: &str = "test-jwt-secret-at-least-32-bytes";
 
 pub async fn db_state() -> AppState {
     dotenvy::dotenv().ok();
@@ -18,7 +19,7 @@ pub async fn db_state() -> AppState {
         .expect("migrations failed");
     AppState {
         pool,
-        customer_id: uuid::Uuid::nil(),
+        jwt_secret: JWT_SECRET.to_string(),
     }
 }
 
@@ -30,7 +31,7 @@ pub fn lazy_state() -> AppState {
         .expect("lazy pool");
     AppState {
         pool,
-        customer_id: uuid::Uuid::nil(),
+        jwt_secret: JWT_SECRET.to_string(),
     }
 }
 

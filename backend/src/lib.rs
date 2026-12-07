@@ -6,6 +6,7 @@ mod orders;
 mod products;
 mod sales;
 mod state;
+mod auth;
 
 use axum::Router;
 pub use config::Config;
@@ -18,6 +19,7 @@ pub fn app(state: AppState) -> Router {
         .merge(products::router())
         .merge(catalog::router())
         .merge(orders::router())
+        .merge(auth::router())
         .fallback(error::not_found)
         .with_state(state)
 }

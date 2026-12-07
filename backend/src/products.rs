@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::error::{AppError, parse_title};
 use crate::state::AppState;
+use crate::auth::{AuthUser, Role};
 
 #[derive(Deserialize)]
 struct CreateProduct {
@@ -33,9 +34,11 @@ pub fn router() -> Router<AppState> {
 
 async fn create_product(
     State(state): State<AppState>,
+    auth: AuthUser,
     Path(sale_id): Path<Uuid>,
     Json(body): Json<CreateProduct>,
 ) -> Result<(StatusCode, Json<Product>), AppError> {
+    auth.require_any(&[Role::Seller, Role::Admin])?;
     if body.stock < 0 {
         return Err(AppError::BadRequest);
     }
