@@ -900,7 +900,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         INSERT INTO warehouses(id, name)
         VALUES ($1, 'main')
         ON CONFLICT (id) DO NOTHING
-        "#
+        "#,
     )
     .bind(warehouse_id)
     .execute(&setup.pool)
@@ -912,7 +912,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         INSERT INTO sales (title, starts_at, ends_at)
         VALUES ('two instances', now() - interval '1 hour', now() + interval '1 hour')
         RETURNING id
-        "#
+        "#,
     )
     .fetch_one(&setup.pool)
     .await
@@ -923,7 +923,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         INSERT INTO products (sale_id, title, stock)
         VALUES ($1, 'Iphone 16 Pro', 1)
         RETURNING id
-        "#
+        "#,
     )
     .bind(sale_id)
     .fetch_one(&setup.pool)
@@ -935,7 +935,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         INSERT INTO sku (product_id, price)
         VALUES ($1, 100000)
         RETURNING id
-        "#
+        "#,
     )
     .bind(product_id)
     .fetch_one(&setup.pool)
@@ -946,7 +946,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         r#"
         INSERT INTO stock (sku_id, warehouse_id, available_quantity)
         VALUES ($1, $2, 1)
-        "#
+        "#,
     )
     .bind(sku_id)
     .bind(warehouse_id)
@@ -978,22 +978,22 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
                 app(state)
                     .oneshot(
                         Request::builder()
-                        .method("POST")
-                        .uri("/orders")
-                        .header("content-type", "application/json")
-                        .header("authorization", format!("Bearer {token}"))
-                        .body(Body::from(
-                            json!({
-                                "idempotency_key": format!("instance-{instance}-{buyer}"),
-                                "items": [{
-                                    "sku_id": sku_id,
-                                    "warehouse_id": warehouse_id,
-                                    "quantity": 1
-                                }]
-                            })
-                            .to_string(),
-                        ))
-                        .unwrap(),
+                            .method("POST")
+                            .uri("/orders")
+                            .header("content-type", "application/json")
+                            .header("authorization", format!("Bearer {token}"))
+                            .body(Body::from(
+                                json!({
+                                    "idempotency_key": format!("instance-{instance}-{buyer}"),
+                                    "items": [{
+                                        "sku_id": sku_id,
+                                        "warehouse_id": warehouse_id,
+                                        "quantity": 1
+                                    }]
+                                })
+                                .to_string(),
+                            ))
+                            .unwrap(),
                     )
                     .await
                     .unwrap()
@@ -1012,14 +1012,14 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         }
     }
 
-    assert_eq!((created, conflict), (1,19));
+    assert_eq!((created, conflict), (1, 19));
 
     let left: i32 = sqlx::query_scalar(
         r#"
         SELECT available_quantity
         FROM stock
         WHERE sku_id = $1 AND warehouse_id = $2
-        "#
+        "#,
     )
     .bind(sku_id)
     .bind(warehouse_id)
@@ -1032,7 +1032,7 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
         SELECT COUNT(*)
         FROM orders
         WHERE idempotency_key LIKE 'instance-%'
-        "#
+        "#,
     )
     .fetch_one(&setup.pool)
     .await
@@ -1406,7 +1406,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
         INSERT INTO warehouses (id, name)
         VALUES ($1, 'main') 
         ON CONFLICT (id) DO NOTHING
-        "#
+        "#,
     )
     .bind(warehouse_id)
     .execute(&setup.pool)
@@ -1507,7 +1507,7 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     assert_eq!(created as usize + rejected.len(), 20);
 
     let left: i32 = sqlx::query_scalar(
-        "SELECT available_quantity FROM stock WHERE sku_id = $1 AND warehouse_id = $2"
+        "SELECT available_quantity FROM stock WHERE sku_id = $1 AND warehouse_id = $2",
     )
     .bind(sku_id)
     .bind(warehouse_id)
@@ -1515,10 +1515,11 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     .await
     .unwrap();
 
-    let orders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE idempotency_key LIKE 'mixed-%'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let orders: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE idempotency_key LIKE 'mixed-%'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
     let sold_in_db: i64 = sqlx::query_scalar(
         r#"
@@ -1548,14 +1549,26 @@ async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
 
     let first = app(state.clone())
-        .oneshot(order_request("same-key", sku_id, warehouse_id, 1, &customer.token))
+        .oneshot(order_request(
+            "same-key",
+            sku_id,
+            warehouse_id,
+            1,
+            &customer.token,
+        ))
         .await
         .unwrap();
     assert_eq!(first.status(), StatusCode::CREATED);
     let created = json_body(first).await;
 
     let replay = app(state.clone())
-        .oneshot(order_request("same-key", sku_id, warehouse_id, 1, &customer.token))
+        .oneshot(order_request(
+            "same-key",
+            sku_id,
+            warehouse_id,
+            1,
+            &customer.token,
+        ))
         .await
         .unwrap();
     assert_eq!(replay.status(), StatusCode::OK);
@@ -1563,11 +1576,20 @@ async fn same_idempotency_key_replays_order_and_rejects_other_items() {
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
 
     let other = app(state.clone())
-        .oneshot(order_request("same-key", sku_id, warehouse_id, 2, &customer.token))
+        .oneshot(order_request(
+            "same-key",
+            sku_id,
+            warehouse_id,
+            2,
+            &customer.token,
+        ))
         .await
         .unwrap();
     assert_eq!(other.status(), StatusCode::CONFLICT);
-    assert_eq!(json_body(other).await, json!({ "error": "idempotency key reused" }));
+    assert_eq!(
+        json_body(other).await,
+        json!({ "error": "idempotency key reused" })
+    );
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
 }
 
@@ -1595,13 +1617,7 @@ async fn concurrent_retries_of_the_same_key_create_one_order() {
     let mut handles = Vec::new();
     for _ in 0..8 {
         let state = state.clone();
-        let request = order_request(
-            "same-key-race",
-            sku_id,
-            warehouse_id,
-            1,
-            &customer.token,
-        );
+        let request = order_request("same-key-race", sku_id, warehouse_id, 1, &customer.token);
 
         handles.push(tokio::spawn(async move {
             let response = app(state).oneshot(request).await.unwrap();
@@ -1637,7 +1653,7 @@ async fn concurrent_retries_of_the_same_key_create_one_order() {
         SELECT COUNT(*) 
         FROM orders
         WHERE idempotency_key = 'same-key-race'
-        "#
+        "#,
     )
     .fetch_one(&pool)
     .await
@@ -1654,7 +1670,7 @@ async fn order_customer_comes_from_the_token() {
 
     let customer = session(&state, "token-buyer@example.com", "customer").await;
     let seller = session(&state, "token-seller@example.com", "seller").await;
-    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1,5).await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
 
     let missing = app(state.clone())
         .oneshot(order_request("no-token", sku_id, warehouse_id, 1, ""))
@@ -1686,12 +1702,11 @@ async fn order_customer_comes_from_the_token() {
         .unwrap();
     assert_eq!(created.status(), StatusCode::CREATED);
 
-    let customer_id: uuid::Uuid = sqlx::query_scalar(
-        "SELECT customer_id FROM orders WHERE idempotency_key = 'token-order'",
-    )
-    .fetch_one(&state.pool)
-    .await
-    .unwrap();
+    let customer_id: uuid::Uuid =
+        sqlx::query_scalar("SELECT customer_id FROM orders WHERE idempotency_key = 'token-order'")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
     assert_eq!(customer_id, customer.user_id);
 }
 
@@ -1725,4 +1740,32 @@ async fn duplicate_email_is_conflict() {
         json_body(response).await,
         json!({ "error": "email already registered" })
     );
+}
+
+#[ignore]
+#[tokio::test]
+async fn login_rejects_wrong_password() {
+    let state = db_state().await;
+    let _customer = session(&state, "wrong-password@example.com", "customer").await;
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "email": "wrong-password@example.com",
+                        "password": "incorrect-password",
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(json_body(response).await, json!({"error": "unauthorized"}));
 }

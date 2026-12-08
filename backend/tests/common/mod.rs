@@ -1,7 +1,7 @@
+use backend::AppState;
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::postgres::PgPoolOptions;
-use backend::AppState;
 
 pub const JWT_SECRET: &str = "test-jwt-secret-at-least-32-bytes";
 

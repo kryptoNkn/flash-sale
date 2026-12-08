@@ -2,9 +2,7 @@ use std::sync::OnceLock;
 
 use argon2::{
     Argon2,
-    password_hash::{
-        PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
-    },
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
 use axum::{
     Json, Router,
@@ -120,7 +118,13 @@ async fn register(
     let email = normalize_email(&body.email)?;
     check_password(&body.password)?;
 
-    let hash_password = hash_password(&body.password)?;
+    let password = body.password;
+    let hash_password = tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "password hashing task failed");
+        AppError::Internal
+        })??;
 
     let inserted = sqlx::query_as::<_, UserRow>(
         r#"
@@ -169,10 +173,20 @@ async fn login(
     .fetch_optional(&state.pool)
     .await?;
 
-    let password_ok = match &user {
-        Some(user) => password_matches(&body.password, &user.hash_password),
-        None => password_matches(&body.password, dummy_password_hash()),
-    };
+    let password = body.password;
+    let (user, password_ok) = tokio::task::spawn_blocking(move || {
+        let password_ok = match &user {
+            Some(user) => password_matches(&password, &user.hash_password),
+            None => password_matches(&password, dummy_password_hash()),
+        };
+
+        (user, password_ok)
+    })
+    .await
+    .map_err(|err| {
+        tracing::error!(error = %err, "password verification task failed");
+        AppError::Internal
+    })?;
 
     let Some(user) = user else {
         return Err(AppError::Unauthorized);
@@ -185,10 +199,7 @@ async fn login(
     let role = parse_role(&user.role)?;
     let token = issue_token(user.id, role, &state.jwt_secret)?;
 
-    Ok((
-        StatusCode::OK,
-        Json(LoginResponse { token }),
-    ))
+    Ok((StatusCode::OK, Json(LoginResponse { token })))
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -204,9 +215,7 @@ impl FromRequestParts<AppState> for AuthUser {
             .and_then(|value| value.to_str().ok())
             .ok_or(AppError::Unauthorized)?;
 
-        let (scheme, token) = header
-            .split_once(' ')
-            .ok_or(AppError::Unauthorized)?;
+        let (scheme, token) = header.split_once(' ').ok_or(AppError::Unauthorized)?;
 
         if !scheme.eq_ignore_ascii_case("Bearer") || token.is_empty() {
             return Err(AppError::Unauthorized);
@@ -363,5 +372,27 @@ mod tests {
     #[test]
     fn short_password_is_rejected() {
         assert!(check_password("short").is_err());
+    }
+
+    #[test]
+    fn expired_token_is_rejected() {
+        let secret = "test-jwt-secret-at-least-32-bytes";
+        let claims = Claims {
+            sub: Uuid::nil().to_string(),
+            role: Role::Customer,
+            exp: usize::try_from(Utc::now().timestamp() - 1).unwrap(),
+        };
+
+        let token = encode(
+            &Header::new(Algorithm::HS256),
+            &claims,
+            &EncodingKey::from_secret(secret.as_bytes()),
+        )
+        .unwrap();
+
+        assert!(matches!(
+            decode_token(&token, secret),
+            Err(AppError::Unauthorized)
+        ));
     }
 }
