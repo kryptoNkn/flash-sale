@@ -250,7 +250,7 @@ fn normalize_email(email: &str) -> Result<String, AppError> {
 
     if name.is_empty()
         || domain.is_empty()
-        || email.contains(' ')
+        || email.chars().any(char::is_whitespace)
         || domain.contains('@')
         || email.chars().count() > 200
     {
