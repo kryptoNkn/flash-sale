@@ -2155,3 +2155,91 @@ async fn idempotency_keys_are_isolated_between_customers() {
 
     assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
 }
+
+#[ignore]
+#[tokio::test]
+async fn order_replay_is_user_scoped_and_requires_auth() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let customer =
+        session(&state, "stable-user@example.test", "customer").await;
+
+    let (sku_id, warehouse_id) =
+        seed_sku(&state.pool, -1, 1, 2).await;
+
+    let key = "same-user-new-token";
+    let body = json!({
+        "idempotency_key": key,
+        "items": [{
+            "sku_id": sku_id,
+            "warehouse_id": warehouse_id,
+            "quantity": 1
+        }]
+    });
+
+    let created = app(state.clone())
+        .oneshot(auth_post(
+            "/orders",
+            Some(&customer.token),
+            body.clone(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let created_body = json_body(created).await;
+
+    let mut local_attempt = body.clone();
+    local_attempt["customer_id"] = json!(customer.user_id);
+
+    let anonymous = app(state.clone())
+        .oneshot(auth_post("/orders", None, local_attempt))
+        .await
+        .unwrap();
+
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    let replacement_token = jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
+        &json!({
+            "sub": customer.user_id.to_string(),
+            "role": "customer",
+            "exp": chrono::Utc::now().timestamp() + 1800
+        }),
+        &jsonwebtoken::EncodingKey::from_secret(
+            state.jwt_secret.as_bytes(),
+        ),
+    )
+    .unwrap();
+
+    assert_ne!(replacement_token, customer.token);
+
+    let replayed = app(state.clone())
+        .oneshot(auth_post(
+            "/orders",
+            Some(&replacement_token),
+            body,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(replayed.status(), StatusCode::OK);
+    assert_eq!(json_body(replayed).await, created_body);
+
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM orders
+         WHERE customer_id = $1 AND idempotency_key = $2",
+    )
+    .bind(customer.user_id)
+    .bind(key)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+
+    assert_eq!(count, 1);
+    assert_eq!(
+        stock_of(&state.pool, sku_id, warehouse_id).await,
+        1
+    );
+}
