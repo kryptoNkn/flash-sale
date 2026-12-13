@@ -561,7 +561,10 @@ async fn catalog_uses_explicit_sale_window() {
         .await
         .unwrap();
 
-        sqlx::query("INSERT INTO products (sale_id, title, stock) VALUES ($1, $2, 1)")
+        sqlx::query(
+            "INSERT INTO products (seller_id, sale_id, title, stock)
+             VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, $2, 1)",
+        )
             .bind(sale_id)
             .bind(title)
             .execute(&state.pool)
@@ -639,12 +642,15 @@ async fn catalog_includes_sold_out_products() {
     .await
     .unwrap();
 
-    sqlx::query("INSERT INTO products (sale_id, title, stock) VALUES ($1, $2, 0)")
-        .bind(sale_id)
-        .bind("распродан")
-        .execute(&state.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO products (seller_id, sale_id, title, stock)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, $2, 0)",
+    )
+    .bind(sale_id)
+    .bind("распродан")
+    .execute(&state.pool)
+    .await
+    .unwrap();
 
     let response = app(state.clone())
         .oneshot(
@@ -698,7 +704,10 @@ async fn catalog_orders_by_start_then_created_at_then_id() {
     .await
     .unwrap();
 
-    sqlx::query("INSERT INTO products (sale_id, title, stock, created_at) VALUES ($1, $2, 1, $3)")
+    sqlx::query(
+        "INSERT INTO products (seller_id, sale_id, title, stock, created_at)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, $2, 1, $3)",
+    )
         .bind(first_sale)
         .bind("позже создан")
         .bind(later)
@@ -707,8 +716,8 @@ async fn catalog_orders_by_start_then_created_at_then_id() {
         .unwrap();
 
     sqlx::query(
-        "INSERT INTO products (id, sale_id, title, stock, created_at)
-         VALUES ($1, $2, $3, 1, $4)",
+        "INSERT INTO products (seller_id, id, sale_id, title, stock, created_at)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, $2, $3, 1, $4)",
     )
     .bind(uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000002").unwrap())
     .bind(first_sale)
@@ -719,8 +728,8 @@ async fn catalog_orders_by_start_then_created_at_then_id() {
     .unwrap();
 
     sqlx::query(
-        "INSERT INTO products (id, sale_id, title, stock, created_at)
-         VALUES ($1, $2, $3, 1, $4)",
+        "INSERT INTO products (seller_id, id, sale_id, title, stock, created_at)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, $2, $3, 1, $4)",
     )
     .bind(uuid::Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap())
     .bind(first_sale)
@@ -730,7 +739,10 @@ async fn catalog_orders_by_start_then_created_at_then_id() {
     .await
     .unwrap();
 
-    sqlx::query("INSERT INTO products (sale_id, title, stock, created_at) VALUES ($1, $2, 1, $3)")
+    sqlx::query(
+        "INSERT INTO products (seller_id, sale_id, title, stock, created_at)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, $2, 1, $3)",
+    )
         .bind(second_sale)
         .bind("вторая акция")
         .bind(earlier)
@@ -796,7 +808,9 @@ async fn ten_buyers_cannot_oversell_the_last_item() {
     .await
     .unwrap();
     let product_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO products (sale_id, title, stock) VALUES ($1, 'Наушники', 1) RETURNING id",
+        "INSERT INTO products (seller_id, sale_id, title, stock)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, 'Наушники', 1)
+         RETURNING id",
     )
     .bind(sale_id)
     .fetch_one(&setup.pool)
@@ -920,8 +934,8 @@ async fn two_app_instances_cannot_oversell_shared_stock() {
 
     let product_id: uuid::Uuid = sqlx::query_scalar(
         r#"
-        INSERT INTO products (sale_id, title, stock)
-        VALUES ($1, 'Iphone 16 Pro', 1)
+        INSERT INTO products (seller_id, sale_id, title, stock)
+        VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, 'Iphone 16 Pro', 1)
         RETURNING id
         "#,
     )
@@ -1075,8 +1089,8 @@ async fn order_save_failure_restores_stock() {
 
     let product_id: uuid::Uuid = sqlx::query_scalar(
         r#"
-        INSERT INTO products (sale_id, title, stock)
-        VALUES ($1, 'Iphone 18', 5)
+        INSERT INTO products (seller_id, sale_id, title, stock)
+        VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, 'Iphone 18', 5)
         RETURNING id
         "#,
     )
@@ -1199,8 +1213,13 @@ async fn seed_sku(
 
     let product_id: uuid::Uuid = sqlx::query_scalar(
         r#"
-        INSERT INTO products (sale_id, title, stock)
-        VALUES ($1, 'Iphone 18 Pro', $2)
+        INSERT INTO products (seller_id, sale_id, title, stock)
+        VALUES (
+            (SELECT id FROM users WHERE email = 'fixture-seller@example.test'),
+            $1,
+            'Iphone 18 Pro',
+            $2
+        )
         RETURNING id
         "#,
     )
@@ -1425,7 +1444,9 @@ async fn concurrent_orders_with_mixed_quantities_do_not_oversell() {
     .unwrap();
 
     let product_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO products (sale_id, title, stock) VALUES ($1, 'Наушники', 10) RETURNING id",
+        "INSERT INTO products (seller_id, sale_id, title, stock)
+         VALUES ((SELECT id FROM users WHERE email = 'fixture-seller@example.test'), $1, 'Наушники', 10)
+         RETURNING id",
     )
     .bind(sale_id)
     .fetch_one(&setup.pool)
@@ -1768,4 +1789,369 @@ async fn login_rejects_wrong_password() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(json_body(response).await, json!({"error": "unauthorized"}));
+}
+
+#[ignore]
+#[tokio::test]
+async fn order_customer_id_cannot_be_overridden_by_request() {
+    let state = db_state().await;
+
+    let customer = session(&state, "identity-buyer@example.com", "customer").await;
+
+    let other_customer = session(&state, "identity-other@example.com", "customer").await;
+
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
+
+    let response = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/orders")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", customer.token))
+                .body(Body::from(
+                    json!({
+                        "customer_id": other_customer.user_id,
+                        "idempotency_key": "identity-from-token",
+                        "items": [{
+                            "sku_id": sku_id,
+                            "warehouse_id": warehouse_id,
+                            "quantity": 1
+                        }]
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let body = json_body(response).await;
+    let order_id: Uuid = body["id"].as_str().unwrap().parse().unwrap();
+
+    let saved_customer_id: Uuid =
+        sqlx::query_scalar("SELECT customer_id FROM orders WHERE id = $1")
+            .bind(order_id)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+
+    assert_eq!(saved_customer_id, customer.user_id);
+}
+
+fn auth_post(uri: &str, token: Option<&str>, body: serde_json::Value) -> Request<Body> {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json");
+
+    if let Some(token) = token {
+        request = request.header("authorization", format!("Bearer {token}"));
+    }
+
+    request.body(Body::from(body.to_string())).unwrap()
+}
+
+fn auth_token(secret: &str, exp: i64) -> String {
+    jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
+        &json!({
+            "sub": Uuid::nil(),
+            "role": "admin",
+            "exp": exp,
+        }),
+        &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .unwrap()
+}
+
+async fn auth_sale(pool: &sqlx::PgPool) -> Uuid {
+    sqlx::query_scalar(
+        r#"
+        INSERT INTO sales (title, starts_at, ends_at)
+        VALUES (
+            'auth checks',
+            now() - interval '1 hour',
+            now() + interval '1 hour'
+        )
+        RETURNING id
+        "#,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn auth_counts(pool: &sqlx::PgPool) -> (i64, i64, i64) {
+    sqlx::query_as(
+        r#"
+        SELECT  (SELECT COUNT(*) FROM sales),
+                (SELECT COUNT(*) FROM products),
+                (SELECT COUNT(*) FROM orders)
+        "#,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[ignore]
+#[tokio::test]
+async fn protected_endpoints_follow_access_table() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let customer = session(&state, "matrix-customer@example.test", "customer").await;
+    let seller = session(&state, "matrix-seller@example.test", "seller").await;
+    let admin = session(&state, "matrix-admin@example.test", "admin").await;
+
+    let sale_id = auth_sale(&state.pool).await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
+
+    let before = auth_counts(&state.pool).await;
+    let now = chrono::Utc::now();
+
+    let routes = [
+        (
+            "/sales".to_string(),
+            json!({
+                "title": "Protected sale",
+                "starts_at": now,
+                "ends_at": now + chrono::Duration::hours(1)
+            }),
+            [
+                StatusCode::FORBIDDEN,
+                StatusCode::FORBIDDEN,
+                StatusCode::CREATED,
+            ],
+        ),
+        (
+            format!("/sales/{sale_id}/products"),
+            json!({
+                "title": "Protected product",
+                "stock": 5,
+                "seller_id": seller.user_id
+            }),
+            [
+                StatusCode::FORBIDDEN,
+                StatusCode::CREATED,
+                StatusCode::CREATED,
+            ],
+        ),
+        (
+            "/orders".to_string(),
+            json!({
+                "idempotency_key": "access-matrix",
+                "items": [{
+                    "sku_id": sku_id,
+                    "warehouse_id": warehouse_id,
+                    "quantity": 1
+                }]
+            }),
+            [
+                StatusCode::CREATED,
+                StatusCode::FORBIDDEN,
+                StatusCode::FORBIDDEN,
+            ],
+        ),
+    ];
+
+    let invalid_tokens = [
+        None,
+        Some(String::new()),
+        Some("not-a-jwt".to_string()),
+        Some(auth_token(
+            "different-secret-at-least-32-bytes",
+            now.timestamp() + 3600,
+        )),
+        Some(auth_token(&state.jwt_secret, now.timestamp() - 120)),
+    ];
+
+    for (uri, body, expected) in routes {
+        for token in &invalid_tokens {
+            let response = app(state.clone())
+                .oneshot(auth_post(&uri, token.as_deref(), body.clone()))
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+
+            assert_eq!(json_body(response).await, json!({"error": "unauthorized"}));
+        }
+
+        for (user, status) in [&customer, &seller, &admin].into_iter().zip(expected) {
+            let response = app(state.clone())
+                .oneshot(auth_post(&uri, Some(&user.token), body.clone()))
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), status, "{uri}");
+        }
+    }
+
+    let after = auth_counts(&state.pool).await;
+
+    assert_eq!(after, (before.0 + 1, before.1 + 2, before.2 + 1));
+
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 4);
+}
+
+#[ignore]
+#[tokio::test]
+async fn product_owner_follows_authenticated_role() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let seller = session(&state, "owner-seller@example.test", "seller").await;
+    let other = session(&state, "owner-other@example.test", "seller").await;
+    let customer = session(&state, "owner-customer@example.test", "customer").await;
+    let admin = session(&state, "owner-admin@example.test", "admin").await;
+
+    let sale_id = auth_sale(&state.pool).await;
+
+    let cases = [
+        (
+            &seller.token,
+            None,
+            StatusCode::CREATED,
+            Some(seller.user_id),
+        ),
+        (
+            &seller.token,
+            Some(seller.user_id),
+            StatusCode::CREATED,
+            Some(seller.user_id),
+        ),
+        (
+            &seller.token,
+            Some(other.user_id),
+            StatusCode::FORBIDDEN,
+            None,
+        ),
+        (&admin.token, None, StatusCode::BAD_REQUEST, None),
+        (
+            &admin.token,
+            Some(customer.user_id),
+            StatusCode::BAD_REQUEST,
+            None,
+        ),
+        (
+            &admin.token,
+            Some(Uuid::nil()),
+            StatusCode::BAD_REQUEST,
+            None,
+        ),
+        (
+            &admin.token,
+            Some(other.user_id),
+            StatusCode::CREATED,
+            Some(other.user_id),
+        ),
+    ];
+
+    for (token, requested_owner, status, expected_owner) in cases {
+        let mut body = json!({
+            "title": "Owner check",
+            "stock": 1
+        });
+
+        if let Some(id) = requested_owner {
+            body["seller_id"] = json!(id);
+        }
+
+        let response = app(state.clone())
+            .oneshot(auth_post(
+                &format!("/sales/{sale_id}/products"),
+                Some(token),
+                body,
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), status);
+
+        if let Some(expected_owner) = expected_owner {
+            let body = json_body(response).await;
+
+            assert_eq!(body["seller_id"], json!(expected_owner));
+
+            let id: Uuid = body["id"].as_str().unwrap().parse().unwrap();
+
+            let saved_owner: Uuid =
+                sqlx::query_scalar("SELECT seller_id FROM products WHERE id = $1")
+                    .bind(id)
+                    .fetch_one(&state.pool)
+                    .await
+                    .unwrap();
+
+            assert_eq!(saved_owner, expected_owner);
+        }
+    }
+
+    assert_eq!(count_products(&state.pool).await, 3);
+}
+
+#[ignore]
+#[tokio::test]
+async fn idempotency_keys_are_isolated_between_customers() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let first = session(&state, "isolated-first@example.test", "customer").await;
+    let second = session(&state, "isolated-second@example.test", "customer").await;
+
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 3).await;
+
+    let mut ids = Vec::new();
+
+    for user in [&first, &second] {
+        let response = app(state.clone())
+            .oneshot(order_request(
+                "shared-customer-key",
+                sku_id,
+                warehouse_id,
+                1,
+                &user.token,
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::CREATED);
+
+        let body = json_body(response).await;
+        let id: Uuid = body["id"].as_str().unwrap().parse().unwrap();
+
+        ids.push(id);
+
+        let owner: Uuid = sqlx::query_scalar("SELECT customer_id FROM orders WHERE id = $1")
+            .bind(id)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+
+        assert_eq!(owner, user.user_id);
+    }
+
+    assert_ne!(ids[0], ids[1]);
+
+    for (user, id) in [&first, &second].into_iter().zip(ids) {
+        let response = app(state.clone())
+            .oneshot(order_request(
+                "shared-customer-key",
+                sku_id,
+                warehouse_id,
+                1,
+                &user.token,
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+
+        assert_eq!(json_body(response).await["id"], json!(id));
+    }
+
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
 }

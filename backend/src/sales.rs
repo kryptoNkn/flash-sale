@@ -4,9 +4,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::auth::{AuthUser, Role};
 use crate::error::{AppError, parse_title};
 use crate::state::AppState;
-use crate::auth::{AuthUser, Role};
 
 #[derive(Deserialize)]
 struct CreateSale {

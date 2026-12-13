@@ -1,3 +1,4 @@
+mod auth;
 mod catalog;
 mod config;
 mod error;
@@ -6,7 +7,6 @@ mod orders;
 mod products;
 mod sales;
 mod state;
-mod auth;
 
 use axum::Router;
 pub use config::Config;

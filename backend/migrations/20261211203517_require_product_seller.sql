@@ -1,0 +1,3 @@
+-- Add migration script here
+ALTER TABLE products
+    ALTER COLUMN seller_id SET NOT NULL;

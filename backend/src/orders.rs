@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::Postgres;
 use uuid::Uuid;
 
+use crate::auth::{AuthUser, Role};
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::auth::{AuthUser, Role};
 
 #[derive(Deserialize)]
 struct CreateOrder {
@@ -108,13 +108,7 @@ async fn create_order(
             tx.rollback().await?;
             match find_order(&state.pool, customer_id, &idempotency_key).await? {
                 Some(_) => {
-                    return replay(
-                        &state.pool,
-                        customer_id,
-                        &idempotency_key,
-                        &request_hash,
-                    )
-                    .await;
+                    return replay(&state.pool, customer_id, &idempotency_key, &request_hash).await;
                 }
                 None => return Err(AppError::NotEnoughStock),
             }
@@ -148,13 +142,7 @@ async fn create_order(
         Ok(order) => order,
         Err(err) if is_unique_violation(&err) => {
             tx.rollback().await?;
-            return replay(
-                &state.pool,
-                customer_id,
-                &idempotency_key,
-                &request_hash,
-            )
-            .await;
+            return replay(&state.pool, customer_id, &idempotency_key, &request_hash).await;
         }
         Err(err) => {
             tx.rollback().await?;

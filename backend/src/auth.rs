@@ -1,4 +1,3 @@
-use std::sync::OnceLock;
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
@@ -13,6 +12,7 @@ use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use std::sync::OnceLock;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -122,7 +122,7 @@ async fn register(
         .await
         .map_err(|err| {
             tracing::error!(error = %err, "password hashing task failed");
-        AppError::Internal
+            AppError::Internal
         })??;
 
     let inserted = sqlx::query_as::<_, UserRow>(

@@ -17,6 +17,7 @@ pub async fn db_state() -> AppState {
         .run(&pool)
         .await
         .expect("migrations failed");
+    seed_fixture_seller(&pool).await;
     AppState {
         pool,
         jwt_secret: JWT_SECRET.to_string(),
@@ -63,4 +64,35 @@ pub async fn delete_orders_by_key(pool: &sqlx::PgPool, key: &str) {
         .execute(pool)
         .await
         .unwrap();
+}
+
+pub async fn seed_fixture_seller(pool: &sqlx::PgPool) {
+    use argon2::{
+        Argon2,
+        password_hash::{PasswordHasher, SaltString, rand_core::OsRng},
+    };
+    use std::sync::OnceLock;
+
+    static HASH: OnceLock<String> = OnceLock::new();
+
+    let hash = HASH.get_or_init(|| {
+        let salt = SaltString::generate(&mut OsRng);
+
+        Argon2::default()
+            .hash_password(b"fixture-password", &salt)
+            .unwrap()
+            .to_string()
+    });
+
+    sqlx::query(
+        r#"
+        INSERT INTO users (username, email, role, hash_password)
+        VALUES ('fixture', 'fixture-seller@example.test', 'seller', $1)
+        ON CONFLICT (email) DO NOTHING
+        "#,
+    )
+    .bind(hash)
+    .execute(pool)
+    .await
+    .unwrap();
 }
