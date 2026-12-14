@@ -2162,11 +2162,9 @@ async fn order_replay_is_user_scoped_and_requires_auth() {
     let state = db_state().await;
     clean(&state.pool).await;
 
-    let customer =
-        session(&state, "stable-user@example.test", "customer").await;
+    let customer = session(&state, "stable-user@example.test", "customer").await;
 
-    let (sku_id, warehouse_id) =
-        seed_sku(&state.pool, -1, 1, 2).await;
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 2).await;
 
     let key = "same-user-new-token";
     let body = json!({
@@ -2179,11 +2177,7 @@ async fn order_replay_is_user_scoped_and_requires_auth() {
     });
 
     let created = app(state.clone())
-        .oneshot(auth_post(
-            "/orders",
-            Some(&customer.token),
-            body.clone(),
-        ))
+        .oneshot(auth_post("/orders", Some(&customer.token), body.clone()))
         .await
         .unwrap();
 
@@ -2207,20 +2201,14 @@ async fn order_replay_is_user_scoped_and_requires_auth() {
             "role": "customer",
             "exp": chrono::Utc::now().timestamp() + 1800
         }),
-        &jsonwebtoken::EncodingKey::from_secret(
-            state.jwt_secret.as_bytes(),
-        ),
+        &jsonwebtoken::EncodingKey::from_secret(state.jwt_secret.as_bytes()),
     )
     .unwrap();
 
     assert_ne!(replacement_token, customer.token);
 
     let replayed = app(state.clone())
-        .oneshot(auth_post(
-            "/orders",
-            Some(&replacement_token),
-            body,
-        ))
+        .oneshot(auth_post("/orders", Some(&replacement_token), body))
         .await
         .unwrap();
 
@@ -2238,8 +2226,317 @@ async fn order_replay_is_user_scoped_and_requires_auth() {
     .unwrap();
 
     assert_eq!(count, 1);
-    assert_eq!(
-        stock_of(&state.pool, sku_id, warehouse_id).await,
-        1
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 1);
+}
+
+fn mutation_request(
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    body: serde_json::Value,
+) -> Request<Body> {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json");
+
+    if let Some(token) = token {
+        request = request.header("authorization", format!("Bearer {token}"));
+    }
+
+    request.body(Body::from(body.to_string())).unwrap()
+}
+
+async fn owned_resources(state: &AppState, owner: Uuid, quantity: i32) -> (Uuid, Uuid, Uuid) {
+    let (sku, warehouse) = seed_sku(&state.pool, -1, 1, quantity).await;
+
+    let product: Uuid = sqlx::query_scalar("SELECT product_id FROM sku WHERE id = $1")
+        .bind(sku)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+    sqlx::query("UPDATE products SET seller_id = $1 WHERE id = $2")
+        .bind(owner)
+        .bind(product)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+    (product, sku, warehouse)
+}
+
+async fn resource_snapshot(
+    state: &AppState,
+    sku: Uuid,
+    warehouse: Uuid,
+) -> (String, rust_decimal::Decimal, i32, Uuid) {
+    sqlx::query_as(
+        "SELECT
+             p.title,
+             s.price,
+             st.available_quantity,
+             p.seller_id
+         FROM sku s
+         JOIN products p ON p.id = s.product_id
+         JOIN stock st ON st.sku_id = s.id
+         WHERE s.id = $1
+           AND st.warehouse_id = $2",
+    )
+    .bind(sku)
+    .bind(warehouse)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap()
+}
+
+#[ignore]
+#[tokio::test]
+async fn resource_changes_respect_owner_and_role() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let a = session(&state, "access-a@example.test", "seller").await;
+    let b = session(&state, "access-b@example.test", "seller").await;
+    let customer = session(&state, "access-customer@example.test", "customer").await;
+    let admin = session(&state, "access-admin@example.test", "admin").await;
+
+    let (product, sku, warehouse) = owned_resources(&state, b.user_id, 5).await;
+
+    let product_uri = format!("/products/{product}");
+    let sku_uri = format!("/sku/{sku}");
+    let stock_uri = format!("/sku/{sku}/stock/{warehouse}/adjustments");
+
+    let expired = auth_token(&state.jwt_secret, chrono::Utc::now().timestamp() - 120);
+    let forged = auth_token(
+        "another-secret-at-least-32-characters",
+        chrono::Utc::now().timestamp() + 3600,
     );
+
+    for (method, uri, body) in [
+        ("PATCH", product_uri.as_str(), json!({"title": "Changed"})),
+        ("PATCH", sku_uri.as_str(), json!({"price": "250"})),
+        ("POST", stock_uri.as_str(), json!({"delta": 2})),
+    ] {
+        for (token, expected) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (Some("invalid"), StatusCode::UNAUTHORIZED),
+            (Some(expired.as_str()), StatusCode::UNAUTHORIZED),
+            (Some(forged.as_str()), StatusCode::UNAUTHORIZED),
+            (Some(customer.token.as_str()), StatusCode::FORBIDDEN),
+            (Some(a.token.as_str()), StatusCode::FORBIDDEN),
+            (Some(b.token.as_str()), StatusCode::NO_CONTENT),
+            (Some(admin.token.as_str()), StatusCode::NO_CONTENT),
+        ] {
+            let before = resource_snapshot(&state, sku, warehouse).await;
+
+            let response = app(state.clone())
+                .oneshot(mutation_request(method, uri, token, body.clone()))
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), expected, "{method} {uri}");
+
+            if !expected.is_success() {
+                assert_eq!(resource_snapshot(&state, sku, warehouse).await, before);
+            }
+        }
+    }
+
+    assert_eq!(
+        resource_snapshot(&state, sku, warehouse).await,
+        (
+            "Changed".to_string(),
+            rust_decimal::Decimal::from(250),
+            9,
+            b.user_id
+        ),
+    );
+
+    let missing_product = format!("/products/{}", Uuid::nil());
+    let missing_sku = format!("/sku/{}", Uuid::nil());
+    let missing_stock = format!("/sku/{sku}/stock/{}/adjustments", Uuid::nil());
+
+    let invalid_cases = [
+        (
+            "PATCH",
+            product_uri.as_str(),
+            json!({"title": " "}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "PATCH",
+            product_uri.as_str(),
+            json!({
+                "title": "Hacked",
+                "seller_id": a.user_id
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "PATCH",
+            sku_uri.as_str(),
+            json!({"price": "-1"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "PATCH",
+            sku_uri.as_str(),
+            json!({"price": "1", "product_id": product}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "POST",
+            stock_uri.as_str(),
+            json!({"delta": 0}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "POST",
+            stock_uri.as_str(),
+            json!({"delta": -10}),
+            StatusCode::CONFLICT,
+        ),
+        (
+            "POST",
+            stock_uri.as_str(),
+            json!({"delta": i32::MAX}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "PATCH",
+            missing_product.as_str(),
+            json!({"title": "Missing"}),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "PATCH",
+            missing_sku.as_str(),
+            json!({"price": "1"}),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "POST",
+            missing_stock.as_str(),
+            json!({"delta": 1}),
+            StatusCode::NOT_FOUND,
+        ),
+    ];
+
+    for (method, uri, body, expected) in invalid_cases {
+        let before = resource_snapshot(&state, sku, warehouse).await;
+
+        let response = app(state.clone())
+            .oneshot(mutation_request(method, uri, Some(&b.token), body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), expected, "{method} {uri}");
+
+        assert_eq!(resource_snapshot(&state, sku, warehouse).await, before);
+    }
+
+    let response = app(state.clone())
+        .oneshot(mutation_request(
+            "POST",
+            &stock_uri,
+            Some(&b.token),
+            json!({"delta": -9}),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(stock_of(&state.pool, sku, warehouse).await, 0);
+}
+
+#[ignore]
+#[tokio::test]
+async fn purchases_and_stock_adjustments_preserve_balance() {
+    let state = db_state().await;
+    clean(&state.pool).await;
+
+    let seller = session(&state, "balance-seller@example.test", "seller").await;
+    let buyer = session(&state, "balance-buyer@example.test", "customer").await;
+
+    let (_, sku, warehouse) = owned_resources(&state, seller.user_id, 1).await;
+
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+
+    let state = AppState {
+        pool,
+        jwt_secret: state.jwt_secret,
+    };
+
+    let mut adjustments = Vec::new();
+    let mut orders = Vec::new();
+
+    for n in 0..10 {
+        let cloned = state.clone();
+        let token = seller.token.clone();
+
+        adjustments.push(tokio::spawn(async move {
+            let response = app(cloned)
+                .oneshot(mutation_request(
+                    "POST",
+                    &format!("/sku/{sku}/stock/{warehouse}/adjustments"),
+                    Some(&token),
+                    json!({"delta": 1}),
+                ))
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        }));
+
+        let cloned = state.clone();
+        let token = buyer.token.clone();
+
+        orders.push(tokio::spawn(async move {
+            let response = app(cloned)
+                .oneshot(order_request(
+                    &format!("balance-{n}"),
+                    sku,
+                    warehouse,
+                    1,
+                    &token,
+                ))
+                .await
+                .unwrap();
+
+            (response.status(), json_body(response).await)
+        }));
+    }
+
+    for handle in adjustments {
+        handle.await.unwrap();
+    }
+
+    let mut purchased = 0;
+
+    for handle in orders {
+        let (status, body) = handle.await.unwrap();
+
+        match status {
+            StatusCode::CREATED => purchased += 1,
+            StatusCode::CONFLICT => {
+                assert_eq!(body, json!({"error": "not enough stock"}));
+            }
+            _ => panic!("unexpected status {status}: {body}"),
+        }
+    }
+
+    assert_eq!(stock_of(&state.pool, sku, warehouse).await, 11 - purchased);
+
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE customer_id = $1")
+        .bind(buyer.user_id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+    assert_eq!(count, i64::from(purchased));
 }

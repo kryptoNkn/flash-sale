@@ -3,6 +3,7 @@ mod catalog;
 mod config;
 mod error;
 mod health;
+mod inventory;
 mod orders;
 mod products;
 mod sales;
@@ -20,6 +21,7 @@ pub fn app(state: AppState) -> Router {
         .merge(catalog::router())
         .merge(orders::router())
         .merge(auth::router())
+        .merge(inventory::router())
         .fallback(error::not_found)
         .with_state(state)
 }

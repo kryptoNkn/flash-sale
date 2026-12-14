@@ -50,6 +50,14 @@ impl AuthUser {
             Err(AppError::Forbidden)
         }
     }
+
+    pub(crate) fn require_owner(self, seller_id: Uuid) -> Result<Self, AppError> {
+        match self.role {
+            Role::Admin => Ok(self),
+            Role::Seller if self.id == seller_id => Ok(self),
+            _ => Err(AppError::Forbidden),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
