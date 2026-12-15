@@ -1,7 +1,10 @@
 mod common;
 
+use std::clone;
+
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Request, StatusCode, response};
+use serde::de::Expected;
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -2539,4 +2542,234 @@ async fn purchases_and_stock_adjustments_preserve_balance() {
         .unwrap();
 
     assert_eq!(count, i64::from(purchased));
+}
+
+fn orders_read_request(uri: &str, token: Option<&str>) -> Request<Body> {
+    let mut request = Request::builder().method("GET").uri(uri);
+
+    if let Some(token) = token {
+        request = request.header("authorization", format!("Bearer {token}"));
+    }
+
+    request.body(Body::empty()).unwrap()
+}
+
+#[ignore]
+#[tokio::test]
+async fn orders_read_detail_is_scoped_to_customer() {
+    let state = db_state().await;
+
+    let owner = session(&state, "read-owner@example.test", "customer").await;
+    let other = session(&state, "read-other@example.test", "customer").await;
+
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 5).await;
+
+    let response = app(state.clone())
+        .oneshot(order_request(
+            "read-detail",
+            sku_id,
+            warehouse_id,
+            1,
+            &owner.token,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let created = json_body(response).await;
+    let order_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
+    let uri = format!("/orders/{order_id}");
+
+    sqlx::query("UPDATE sku SET price = 2000 WHERE id = $1")
+        .bind(sku_id)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+    let response = app(state.clone())
+        .oneshot(orders_read_request(&uri, Some(&owner.token)))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await, created);
+
+    let missing_uri = format!("/orders/{}", Uuid::nil());
+
+    for (uri, token) in [
+        (uri.as_str(), other.token.as_str()),
+        (missing_uri.as_str(), owner.token.as_str()),
+    ] {
+        let response = app(state.clone())
+            .oneshot(orders_read_request(uri, Some(token)))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(json_body(response).await, json!({"error": "not found"}));
+    }
+
+    let response = app(state)
+        .oneshot(orders_read_request(
+            "/orders/not-a-uuid",
+            Some(&owner.token),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[ignore]
+#[tokio::test]
+async fn orders_read_requires_customer_role() {
+    let state = db_state().await;
+
+    let seller = session(&state, "read-seller@example.test", "seller").await;
+    let admin = session(&state, "read-admin@example.test", "admin").await;
+
+    let expired = auth_token(&state.jwt_secret, chrono::Utc::now().timestamp() - 120);
+
+    let forged = auth_token(
+        "another-secret-at-least-32-characters",
+        chrono::Utc::now().timestamp() + 3600,
+    );
+
+    let cases = [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some("invalid"), StatusCode::UNAUTHORIZED),
+        (Some(expired.as_str()), StatusCode::UNAUTHORIZED),
+        (Some(forged.as_str()), StatusCode::UNAUTHORIZED),
+        (Some(seller.token.as_str()), StatusCode::FORBIDDEN),
+        (Some(admin.token.as_str()), StatusCode::FORBIDDEN),
+    ];
+
+    for uri in ["/orders", "/orders/00000000-0000-0000-0000-000000000000"] {
+        for &(token, expected) in &cases {
+            let response = app(state.clone())
+                .oneshot(orders_read_request(uri, token))
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), expected, "{uri}");
+
+            let error = if expected == StatusCode::UNAUTHORIZED {
+                "unauthorized"
+            } else {
+                "forbidden"
+            };
+
+            assert_eq!(json_body(response).await, json!({"error": error}));
+        }
+    }
+}
+
+#[ignore]
+#[tokio::test]
+async fn orders_read_list_is_scoped_sorted_and_limited() {
+    let state = db_state().await;
+
+    let owner = session(&state, "read-list-owner@example.test", "customer").await;
+    let other = session(&state, "read-list-other@example.test", "customer").await;
+
+    let response = app(state.clone())
+        .oneshot(orders_read_request("/orders", Some(&owner.token)))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await, json!({"items": []}));
+
+    let mut expected = Vec::new();
+
+    for n in 1_u128..=106 {
+        let id = Uuid::from_u128(10_000 + n);
+
+        sqlx::query(
+            r#"
+            INSERT INTO orders (
+                id, customer_id, idempotency_key,
+                request_hash, total_price, created_at
+            )
+            VALUES (
+                $1, $2, $3, 'fixture', 1000,
+                CASE WHEN $4
+                    THEN TIMESTAMPTZ '2026-01-01 00:00:00+00'
+                    ELSE TIMESTAMPTZ '2026-01-02 00:00:00+00'
+                END
+            )
+            "#,
+        )
+        .bind(id)
+        .bind(owner.user_id)
+        .bind(format!("read-list-{n}"))
+        .bind(n == 106)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+        if n <= 105 {
+            expected.push(id);
+        }
+    }
+
+    expected.reverse();
+
+    sqlx::query(
+        r#"
+        INSERT INTO orders (
+            customer_id, idempotency_key,
+            request_hash, total_price, created_at
+        )
+        VALUES (
+            $1, 'foreign-order', 'fixture', 9999,
+            TIMESTAMPTZ '2026-01-03 00:00:00+00'
+        )
+        "#,
+    )
+    .bind(other.user_id)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    for (uri, count) in [
+        ("/orders", 50),
+        ("/orders?limit=1", 1),
+        ("/orders?limit=2", 2),
+        ("/orders?limit=100", 100),
+        ("/orders?limit=999", 100),
+    ] {
+        let response = app(state.clone())
+            .oneshot(orders_read_request(uri, Some(&owner.token)))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+
+        let body = json_body(response).await;
+        let items = body["items"].as_array().unwrap();
+
+        let ids: Vec<Uuid> = items
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().parse().unwrap())
+            .collect();
+
+        assert_eq!(ids.as_slice(), &expected[..count], "{uri}");
+    }
+
+    for uri in [
+        "/orders?limit=0",
+        "/orders?limit=-1",
+        "/orders?limit=abc",
+        "/orders?limit=",
+        "/orders?limit=9223372036854775808",
+    ] {
+        let response = app(state.clone())
+            .oneshot(orders_read_request(uri, Some(&owner.token)))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+    }
 }

@@ -1,0 +1,3 @@
+-- Add migration script here
+CREATE INDEX orders_customer_created_at_id_idx
+    ON orders (customer_id, created_at DESC, id DESC);

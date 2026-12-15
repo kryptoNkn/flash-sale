@@ -1,13 +1,21 @@
-use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    routing::{get, post},
+};
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::Postgres;
 use uuid::Uuid;
 
-use crate::auth::{AuthUser, Role};
 use crate::error::AppError;
 use crate::state::AppState;
+use crate::{
+    auth::{AuthUser, Role},
+    state,
+};
 
 #[derive(Deserialize)]
 struct CreateOrder {
@@ -62,8 +70,27 @@ struct PreparedItem {
     title: String,
 }
 
+#[derive(Deserialize)]
+struct OrdersQuery {
+    limit: Option<i64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct OrderSummary {
+    id: Uuid,
+    total_price: Decimal,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+struct OrdersResponse {
+    items: Vec<OrderSummary>,
+}
+
 pub fn router() -> Router<AppState> {
-    Router::new().route("/orders", post(create_order))
+    Router::new()
+        .route("/orders", post(create_order).get(list_orders))
+        .route("/orders/{id}", get(get_order))
 }
 
 async fn create_order(
@@ -98,7 +125,7 @@ async fn create_order(
             return Err(AppError::IdempotencyKeyReused);
         }
         tx.rollback().await?;
-        let order = load_order(&state.pool, existing.id).await?;
+        let order = load_order(&state.pool, existing.id, customer_id).await?;
         return Ok((StatusCode::OK, Json(order)));
     }
 
@@ -271,7 +298,7 @@ async fn replay(
     if existing.request_hash != request_hash {
         return Err(AppError::IdempotencyKeyReused);
     }
-    let order = load_order(pool, existing.id).await?;
+    let order = load_order(pool, existing.id, customer_id).await?;
     Ok((StatusCode::OK, Json(order)))
 }
 
@@ -298,17 +325,23 @@ where
     Ok(order)
 }
 
-async fn load_order(pool: &sqlx::PgPool, order_id: Uuid) -> Result<OrderResponse, AppError> {
+async fn load_order(
+    pool: &sqlx::PgPool,
+    order_id: Uuid,
+    customer_id: Uuid,
+) -> Result<OrderResponse, AppError> {
     let order = sqlx::query_as::<_, StoredOrder>(
         r#"
         SELECT id, request_hash, total_price, created_at
         FROM orders
-        WHERE id = $1
+        WHERE id = $1 AND customer_id = $2
         "#,
     )
     .bind(order_id)
-    .fetch_one(pool)
-    .await?;
+    .bind(customer_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
 
     let items = sqlx::query_as::<_, OrderItemResponse>(
         r#"
@@ -343,4 +376,49 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
         sqlx::Error::Database(db) => db.code().as_deref() == Some("23505"),
         _ => false,
     }
+}
+
+fn orders_limit(limit: Option<i64>) -> Result<i64, AppError> {
+    let limit = limit.unwrap_or(50);
+
+    if limit < 1 {
+        return Err(AppError::BadRequest);
+    }
+
+    Ok(limit.min(100))
+}
+
+async fn get_order(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(order_id): Path<Uuid>,
+) -> Result<Json<OrderResponse>, AppError> {
+    let customer_id = auth.require(Role::Customer)?.id;
+    let order = load_order(&state.pool, order_id, customer_id).await?;
+    Ok(Json(order))
+}
+
+async fn list_orders(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Query(query): Query<OrdersQuery>,
+) -> Result<Json<OrdersResponse>, AppError> {
+    let customer_id = auth.require(Role::Customer)?.id;
+    let limit = orders_limit(query.limit)?;
+
+    let items = sqlx::query_as::<_, OrderSummary>(
+        r#"
+        SELECT id, total_price, created_at
+        FROM orders
+        WHERE customer_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT $2
+        "#,
+    )
+    .bind(customer_id)
+    .bind(limit)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(OrdersResponse { items }))
 }
