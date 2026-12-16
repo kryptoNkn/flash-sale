@@ -2773,3 +2773,123 @@ async fn orders_read_list_is_scoped_sorted_and_limited() {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
     }
 }
+
+#[ignore]
+#[tokio::test]
+async fn order_history_preserves_purchase_snapshot() {
+    let state = db_state().await;
+
+    let customer = session(&state, "history-snapshot@example.test", "customer").await;
+
+    let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 2).await;
+    let key = "history-snapshot";
+
+    let response = app(state.clone())
+        .oneshot(order_request(key, sku_id, warehouse_id, 2, &customer.token))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let created = json_body(response).await;
+    let order_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
+
+    assert_eq!(created["total_price"], json!("2000"));
+    assert_eq!(
+        created["items"],
+        json!([{
+            "sku_id": sku_id,
+            "warehouse_id": warehouse_id,
+            "quantity": 2,
+            "unit_price": "1000",
+            "title": "Iphone 18 Pro"
+        }])
+    );
+
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 0);
+
+    for query in [
+        r#"
+        UPDATE sku
+        SET price = 9000
+        WHERE id = $1
+        "#,
+        r#"
+        UPDATE products
+        SET title = 'New catalog title'
+        WHERE id = (
+            SELECT product_id
+            FROM sku
+            WHERE id = $1
+        )
+        "#,
+        r#"
+        UPDATE sales
+        SET starts_at = now() - interval '2 hours',
+            ends_at = now() - interval '1 hour'
+        WHERE id = (
+            SELECT products.sale_id
+            FROM sku
+            JOIN products ON products.id = sku.product_id
+            WHERE sku.id = $1
+        )
+        "#,
+    ] {
+        let result = sqlx::query(query)
+            .bind(sku_id)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+
+        assert_eq!(result.rows_affected(), 1);
+    }
+
+    let response = app(state.clone())
+        .oneshot(orders_read_request(
+            &format!("/orders/{order_id}"),
+            Some(&customer.token),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await, created);
+
+    let response = app(state.clone())
+        .oneshot(order_request(key, sku_id, warehouse_id, 2, &customer.token))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await, created);
+
+    let response = app(state.clone())
+        .oneshot(orders_read_request(
+            "/orders?limit=1",
+            Some(&customer.token),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(response).await,
+        json!({
+            "items": [{
+                "id": order_id,
+                "total_price": created["total_price"],
+                "created_at": created["created_at"]
+            }]
+        })
+    );
+
+    assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 0);
+
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE customer_id = $1")
+        .bind(customer.user_id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+    assert_eq!(count, 1);
+}
