@@ -73,6 +73,14 @@ struct PreparedItem {
 #[derive(Deserialize)]
 struct OrdersQuery {
     limit: Option<i64>,
+    before_created_at: Option<DateTime<Utc>>,
+    before_id: Option<Uuid>,
+}
+
+#[derive(Serialize)]
+struct OrdersCursor {
+    created_at: DateTime<Utc>,
+    id: Uuid,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -85,6 +93,9 @@ struct OrderSummary {
 #[derive(Serialize)]
 struct OrdersResponse {
     items: Vec<OrderSummary>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<OrdersCursor>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -405,20 +416,55 @@ async fn list_orders(
 ) -> Result<Json<OrdersResponse>, AppError> {
     let customer_id = auth.require(Role::Customer)?.id;
     let limit = orders_limit(query.limit)?;
+    let page_size = limit as usize;
 
-    let items = sqlx::query_as::<_, OrderSummary>(
-        r#"
-        SELECT id, total_price, created_at
-        FROM orders
-        WHERE customer_id = $1
-        ORDER BY created_at DESC, id DESC
-        LIMIT $2
-        "#,
-    )
-    .bind(customer_id)
-    .bind(limit)
-    .fetch_all(&state.pool)
-    .await?;
+    let cursor = match (query.before_created_at, query.before_id) {
+        (None, None) => None,
+        (Some(created_at), Some(id)) => Some(OrdersCursor { created_at, id }),
+        _ => return Err(AppError::BadRequest),
+    };
 
-    Ok(Json(OrdersResponse { items }))
+    let request = match cursor {
+        None => sqlx::query_as::<_, OrderSummary>(
+            r#"
+            SELECT id, total_price, created_at
+            FROM orders
+            WHERE customer_id = $1
+            ORDER BY created_at DESC, id DESC
+            LIMIT $2
+            "#,
+        )
+        .bind(customer_id)
+        .bind(limit + 1),
+
+        Some(cursor) => sqlx::query_as::<_, OrderSummary>(
+            r#"
+            SELECT id, total_price, created_at
+            FROM orders
+            WHERE customer_id = $1
+                AND (created_at, id) < ($2, $3)
+            ORDER BY created_at DESC, id DESC
+            LIMIT $4
+            "#,
+        )
+        .bind(customer_id)
+        .bind(cursor.created_at)
+        .bind(cursor.id)
+        .bind(limit + 1),
+    };
+
+    let mut items = request.fetch_all(&state.pool).await?;
+    let has_more = items.len() > page_size;
+    items.truncate(page_size);
+
+    let next_cursor = if has_more {
+        items.last().map(|order| OrdersCursor {
+            created_at: order.created_at,
+            id: order.id,
+        })
+    } else {
+        None
+    };
+
+    Ok(Json(OrdersResponse { items, next_cursor }))
 }
