@@ -1,4 +1,6 @@
 mod common;
+#[path = "api/order_queries.rs"]
+mod order_queries;
 
 use std::clone;
 
