@@ -35,13 +35,31 @@ pub(crate) enum AppError {
 
 impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
-        if let sqlx::Error::Database(db) = &err
-            && db.code().as_deref() == Some("23503")
-        {
-            tracing::warn!(error = %err, "foreign key violation");
+        let sqlstate = match &err {
+            sqlx::Error::Database(db) => db.code().map(|code| code.into_owned()),
+            _ => None,
+        };
+
+        if sqlstate.as_deref() == Some("23503") {
+            tracing::warn!(sqlstate = "23503", "foreign key violation");
+
             return AppError::NotFound;
         }
-        tracing::error!(error = %err, "database error");
+
+        let kind = match &err {
+            sqlx::Error::Database(_) => "database",
+            sqlx::Error::PoolTimedOut => "pool_timeout",
+            sqlx::Error::PoolClosed => "pool_closed",
+            sqlx::Error::Io(_) => "io",
+            _ => "sqlx",
+        };
+
+        tracing::error!(
+            kind,
+            sqlstate = sqlstate.as_deref().unwrap_or("unknown"),
+            "database error"
+        );
+
         AppError::Internal
     }
 }

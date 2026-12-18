@@ -6,10 +6,11 @@ mod health;
 mod inventory;
 mod orders;
 mod products;
+mod request_tracing;
 mod sales;
 mod state;
 
-use axum::Router;
+use axum::{Router, middleware};
 pub use config::Config;
 pub use state::AppState;
 
@@ -24,4 +25,5 @@ pub fn app(state: AppState) -> Router {
         .merge(inventory::router())
         .fallback(error::not_found)
         .with_state(state)
+        .layer(middleware::from_fn(request_tracing::trace_request))
 }

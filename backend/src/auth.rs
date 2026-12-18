@@ -123,15 +123,21 @@ async fn register(
 ) -> Result<(StatusCode, Json<UserResponse>), AppError> {
     let username = normalize_username(&body.username)?;
     let email = normalize_email(&body.email)?;
+    let request_span = tracing::Span::current();
     check_password(&body.password)?;
 
     let password = body.password;
-    let hash_password = tokio::task::spawn_blocking(move || hash_password(&password))
-        .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "password hashing task failed");
-            AppError::Internal
-        })??;
+    let hash_password =
+        tokio::task::spawn_blocking(move || request_span.in_scope(|| hash_password(&password)))
+            .await
+            .map_err(|err| {
+                tracing::error!(
+                    cancelled = err.is_cancelled(),
+                    panicked = err.is_panic(),
+                    "password hashing task failed"
+                );
+                AppError::Internal
+            })??;
 
     let inserted = sqlx::query_as::<_, UserRow>(
         r#"
@@ -168,6 +174,7 @@ async fn login(
     Json(body): Json<LoginRequest>,
 ) -> Result<(StatusCode, Json<LoginResponse>), AppError> {
     let email = normalize_email(&body.email)?;
+    let request_span = tracing::Span::current();
 
     let user = sqlx::query_as::<_, LoginUser>(
         r#"
@@ -182,16 +189,22 @@ async fn login(
 
     let password = body.password;
     let (user, password_ok) = tokio::task::spawn_blocking(move || {
-        let password_ok = match &user {
-            Some(user) => password_matches(&password, &user.hash_password),
-            None => password_matches(&password, dummy_password_hash()),
-        };
+        request_span.in_scope(|| {
+            let password_ok = match &user {
+                Some(user) => password_matches(&password, &user.hash_password),
+                None => password_matches(&password, dummy_password_hash()),
+            };
 
-        (user, password_ok)
+            (user, password_ok)
+        })
     })
     .await
     .map_err(|err| {
-        tracing::error!(error = %err, "password verification task failed");
+        tracing::error!(
+            cancelled = err.is_cancelled(),
+            panicked = err.is_panic(),
+            "password verification task failed"
+        );
         AppError::Internal
     })?;
 
@@ -283,8 +296,8 @@ fn hash_password(password: &str) -> Result<String, AppError> {
     Argon2::default()
         .hash_password(password.as_bytes(), &salt)
         .map(|hash| hash.to_string())
-        .map_err(|err| {
-            tracing::error!(error = %err, "password hashing failed");
+        .map_err(|_| {
+            tracing::error!("password hashing failed");
             AppError::Internal
         })
 }
@@ -319,7 +332,7 @@ fn parse_role(value: &str) -> Result<Role, AppError> {
         "seller" => Ok(Role::Seller),
         "admin" => Ok(Role::Admin),
         _ => {
-            tracing::error!(role = value, "users.role is outside the check constraint");
+            tracing::error!("users.role is outside the check constraint");
             Err(AppError::Internal)
         }
     }
@@ -339,8 +352,8 @@ fn issue_token(user_id: Uuid, role: Role, secret: &str) -> Result<String, AppErr
         &claims,
         &EncodingKey::from_secret(secret.as_bytes()),
     )
-    .map_err(|err| {
-        tracing::error!(error = %err, "jwt encode failed");
+    .map_err(|_| {
+        tracing::error!("jwt encode failed");
         AppError::Internal
     })
 }
@@ -356,8 +369,8 @@ fn decode_token(token: &str, secret: &str) -> Result<Claims, AppError> {
         &validation,
     )
     .map(|data| data.claims)
-    .map_err(|err| {
-        tracing::debug!(error = %err, "jwt rejected");
+    .map_err(|_| {
+        tracing::debug!("jwt rejected");
         AppError::Unauthorized
     })
 }
