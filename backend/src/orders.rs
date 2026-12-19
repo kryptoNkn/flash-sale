@@ -10,12 +10,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::Postgres;
 use uuid::Uuid;
 
+use crate::auth::{AuthUser, Role};
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::{
-    auth::{AuthUser, Role},
-    state,
-};
 
 #[derive(Deserialize)]
 struct CreateOrder {

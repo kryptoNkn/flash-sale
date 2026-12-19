@@ -1,19 +1,17 @@
 mod common;
 #[path = "api/order_queries.rs"]
 mod order_queries;
-
-use std::clone;
+#[path = "api/probes.rs"]
+mod probes;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode, response};
-use serde::de::Expected;
+use axum::http::{Request, StatusCode};
+use backend::{AppState, app};
+use common::{clean, db_state, delete_orders_by_key, json_body, lazy_state};
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 use uuid::Uuid;
-
-use backend::{AppState, app};
-use common::{clean, db_state, delete_orders_by_key, json_body, lazy_state};
 
 #[derive(sqlx::FromRow)]
 struct SavedSale {
@@ -142,29 +140,6 @@ async fn count_products(pool: &sqlx::PgPool) -> i64 {
         .unwrap()
 }
 
-#[ignore]
-#[tokio::test]
-async fn health_returns_ok_json() {
-    let state = db_state().await;
-    clean(&state.pool).await;
-
-    let response = app(state)
-        .oneshot(
-            Request::builder()
-                .uri("/health")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        json_body(response).await,
-        json!({ "status": "ok", "database": "up" })
-    );
-}
-
 #[tokio::test]
 async fn unknown_route_returns_json_not_found() {
     let response = app(lazy_state())
@@ -179,31 +154,6 @@ async fn unknown_route_returns_json_not_found() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_eq!(json_body(response).await, json!({ "error": "not found" }));
-}
-
-#[tokio::test]
-async fn internal_error_does_not_leak_details() {
-    let mut state = lazy_state();
-    state.pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect_lazy("postgres://flashsale:flashsale@127.0.0.1:1/flashsale_test")
-        .unwrap();
-
-    let response = app(state)
-        .oneshot(
-            Request::builder()
-                .uri("/health")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(
-        json_body(response).await,
-        json!({ "error": "internal error" })
-    );
 }
 
 #[ignore]
