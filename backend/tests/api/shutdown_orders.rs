@@ -1,3 +1,4 @@
+use super::{common::JWT_SECRET, db_state, seed_sku, session, stock_of};
 use reqwest::Client;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
@@ -8,17 +9,11 @@ use tokio::{
     time::{sleep, timeout},
 };
 use uuid::Uuid;
-use super::{
-    common::JWT_SECRET,
-    db_state, seed_sku, session, stock_of,
-};
 
 async fn wait_port(port: u16, expected_open: bool) {
     timeout(Duration::from_secs(5), async {
         loop {
-            let open = TcpStream::connect(("127.0.0.1", port))
-                .await
-                .is_ok();
+            let open = TcpStream::connect(("127.0.0.1", port)).await.is_ok();
 
             if open == expected_open {
                 break;
@@ -33,10 +28,7 @@ async fn wait_port(port: u16, expected_open: bool) {
 
 async fn start_server(port: u16) -> Child {
     let mut child = Command::new(env!("CARGO_BIN_EXE_backend"))
-        .env(
-            "DATABASE_URL",
-            std::env::var("TEST_DATABASE_URL").unwrap(),
-        )
+        .env("DATABASE_URL", std::env::var("TEST_DATABASE_URL").unwrap())
         .env("JWT_SECRET", JWT_SECRET)
         .env("HOST", "127.0.0.1")
         .env("PORT", port.to_string())
@@ -79,15 +71,9 @@ async fn stopped_order_can_be_retried_after_restart() {
     for committed in [true, false] {
         let key = format!("shutdown-{}", Uuid::new_v4());
 
-        let customer = session(
-            &state,
-            &format!("{key}@example.test"),
-            "customer",
-        )
-        .await;
+        let customer = session(&state, &format!("{key}@example.test"), "customer").await;
 
-        let (sku_id, warehouse_id) =
-            seed_sku(&state.pool, -1, 1, 10).await;
+        let (sku_id, warehouse_id) = seed_sku(&state.pool, -1, 1, 10).await;
 
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -108,32 +94,23 @@ async fn stopped_order_can_be_retried_after_restart() {
         });
 
         // отдельное соединение: основной тестовый pool имеет max_connections=1.
-        let mut lock_connection =
-            PgConnection::connect(&database_url).await.unwrap();
+        let mut lock_connection = PgConnection::connect(&database_url).await.unwrap();
 
         let mut lock = lock_connection.begin().await.unwrap();
 
-        let blocker_pid: i32 =
-            sqlx::query_scalar("SELECT pg_backend_pid()")
-                .fetch_one(&mut *lock)
-                .await
-                .unwrap();
+        let blocker_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *lock)
+            .await
+            .unwrap();
 
-        sqlx::query(
-            "LOCK TABLE order_items IN ACCESS EXCLUSIVE MODE",
-        )
-        .execute(&mut *lock)
-        .await
-        .unwrap();
+        sqlx::query("LOCK TABLE order_items IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut *lock)
+            .await
+            .unwrap();
 
-        let request = client
-            .post(&url)
-            .bearer_auth(&customer.token)
-            .json(&body);
+        let request = client.post(&url).bearer_auth(&customer.token).json(&body);
 
-        let first = tokio::spawn(async move {
-            request.send().await
-        });
+        let first = tokio::spawn(async move { request.send().await });
 
         // ожидание блокировки INSERT позиций заказа
         timeout(Duration::from_secs(5), async {
@@ -173,23 +150,20 @@ async fn stopped_order_can_be_retried_after_restart() {
             lock.take().unwrap().rollback().await.unwrap();
         }
 
-        let exit = timeout(
-            Duration::from_secs(14),
-            server.wait(),
-        )
-        .await
-        .expect("backend did not exit within shutdown budget")
-        .unwrap();
+        let exit = timeout(Duration::from_secs(14), server.wait())
+            .await
+            .expect("backend did not exit within shutdown budget")
+            .unwrap();
 
         assert_eq!(exit.success(), committed);
 
         if let Some(lock) = lock {
-            // После принудительного завершения разрешаем PostgreSQL
+            // после принудительного завершения разрешаем PostgreSQL
             // обработать оборванное соединение и откатить транзакцию.
             lock.rollback().await.unwrap();
         }
 
-        // Первый ответ намеренно не используем для восстановления результата.
+        // первый ответ намеренно не используем для восстановления результата.
         let _ = first.await.unwrap();
 
         // FOR UPDATE также дожидается освобождения строки старой транзакцией.
@@ -274,20 +248,14 @@ async fn stopped_order_can_be_retried_after_restart() {
         .unwrap();
 
         assert_eq!(count, 1);
-        assert_eq!(
-            stock_of(&state.pool, sku_id, warehouse_id).await,
-            8
-        );
+        assert_eq!(stock_of(&state.pool, sku_id, warehouse_id).await, 8);
 
         terminate(&restarted).await;
 
-        let exit = timeout(
-            Duration::from_secs(14),
-            restarted.wait(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
+        let exit = timeout(Duration::from_secs(14), restarted.wait())
+            .await
+            .unwrap()
+            .unwrap();
 
         assert!(exit.success());
     }
