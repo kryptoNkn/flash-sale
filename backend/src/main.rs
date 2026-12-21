@@ -1,5 +1,5 @@
 use backend::{AppState, Config, app};
-use sqlx::postgres::PgPoolOptions;
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{error::Error, future::IntoFuture, io, time::Duration};
 use tokio::{net::TcpListener, runtime::Builder, sync::oneshot, time::timeout};
 use tracing::{error, info};
@@ -7,6 +7,7 @@ use tracing_subscriber::{EnvFilter, filter::filter_fn, prelude::*};
 
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
+const POOL_CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 fn main() -> Result<(), Box<dyn Error>> {
     let runtime = Builder::new_multi_thread().enable_all().build()?;
@@ -42,6 +43,28 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .connect(&config.database_url)
         .await?;
 
+    let server_result = serve_http(config, pool.clone()).await;
+    let pool_result = timeout(POOL_CLOSE_TIMEOUT, pool.close()).await;
+
+    if pool_result.is_ok() {
+        info!("database pool closed");
+    } else {
+        error!(
+            timeout_secs = POOL_CLOSE_TIMEOUT.as_secs(),
+            "database pool close timed out"
+        );
+    }
+
+    server_result?;
+
+    pool_result
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "database pool close timed out"))?;
+
+    info!("graceful shutdown completed");
+    Ok(())
+}
+
+async fn serve_http(config: Config, pool: PgPool) -> Result<(), Box<dyn Error>> {
     sqlx::query("SELECT 1").execute(&pool).await?;
     info!("database connection ok");
 
@@ -53,7 +76,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let server = axum::serve(
         listener,
         app(AppState {
-            pool: pool.clone(),
+            pool,
             jwt_secret: config.jwt_secret,
         }),
     )
@@ -80,17 +103,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let _ = shutdown_tx.send(());
 
-    let drain = async {
-        server.await?;
-        pool.close().await;
-
-        Ok::<(), io::Error>(())
-    };
-
-    match timeout(SHUTDOWN_TIMEOUT, drain).await {
+    match timeout(SHUTDOWN_TIMEOUT, server).await {
         Ok(result) => {
             result?;
-            info!("graceful shutdown completed");
+            info!("http server stopped");
             Ok(())
         }
         Err(_) => {
