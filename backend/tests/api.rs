@@ -3,6 +3,9 @@ mod common;
 mod order_queries;
 #[path = "api/probes.rs"]
 mod probes;
+#[cfg(unix)]
+#[path = "api/shutdown_orders.rs"]
+mod shutdown_orders;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};

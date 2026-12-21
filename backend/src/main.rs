@@ -11,7 +11,6 @@ const POOL_CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 fn main() -> Result<(), Box<dyn Error>> {
     let runtime = Builder::new_multi_thread().enable_all().build()?;
-
     let result = runtime.block_on(run());
     runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
     result
