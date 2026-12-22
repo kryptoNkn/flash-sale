@@ -1,5 +1,9 @@
 import http from 'k6/http';
 import { check } from 'k6';
+import { Counter, Trend } from 'k6/metrics';
+
+const unexpected = new Counter('unexpected_errors');
+const successDuration = new Trend('catalog_success_duration', true);
 
 const baseUrl = __ENV.BASE_URL || 'http://127.0.0.1:3001';
 const rate = Number(__ENV.RATE || '50');
@@ -47,6 +51,12 @@ export default function () {
   } catch (_) {
     items = null;
   }
+
+  const valid = response.status === 200 &&
+    Array.isArray(items) && items.length === 50;
+
+  unexpected.add(valid ? 0 : 1);
+  if (valid) successDuration.add(response.timings.duration);
 
   check(response, {
     'status is 200': (r) => r.status === 200,

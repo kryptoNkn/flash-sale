@@ -61,6 +61,7 @@ pg_image_id="$(docker inspect --format '{{.Image}}' flashsale-postgres)"
     cargo --version
     sqlx --version
     k6 version
+    python3 --version
 
     printf 'profile=%s\n' "$profile"
     printf 'build=release\n'
@@ -91,17 +92,31 @@ pg_image_id="$(docker inspect --format '{{.Image}}' flashsale-postgres)"
         ORDER BY name;
     "
 
-    shasum -a 256 "$binary" backend/Cargo.lock backend/load/*.sql backend/load/*.js backend/load/*.sh
+    shasum -a 256 "$binary" backend/Cargo.lock backend/load/*.sql backend/load/*.js backend/load/*.sh backend/load/*.py
 } > "$run_dir/environment.txt"
 
 backend_pid=""
 
-cleanup() {
-    if [[ -n "$backend_pid" ]] &&
-       kill -0 "$backend_pid" 2>/dev/null; then
-        kill -TERM "$backend_pid" 2>/dev/null || true
-        wait "$backend_pid" || true
+stop_backend() {
+    local phase="${1:-cleanup}"
+    local status=0
+
+    if [[ -z "$backend_pid" ]]; then
+        return 0
     fi
+
+    if kill -0 "$backend_pid" 2>/dev/null; then
+        kill -TERM "$backend_pid" 2>/dev/null || true
+    fi
+
+    wait "$backend_pid" || status=$?
+    backend_pid=""
+    printf '%s\n' "$status" > "$run_dir/$phase-server.exit-code"
+    return "$status"
+}
+
+cleanup() {
+    stop_backend cleanup || true
 }
 
 trap cleanup EXIT
@@ -141,7 +156,7 @@ run_phase() {
     local base_url="http://127.0.0.1:$PORT"
     local tokens_file="$run_dir/$phase-tokens.json"
     local status=0
-    local created
+    local db_status=0
 
     if [[ "$profile" != "catalog" ]]; then
         script="backend/load/orders.js"
@@ -162,15 +177,21 @@ run_phase() {
 
     printf '%s\n' "$status" > "$run_dir/$phase.exit-code"
 
-    if [[ "$status" -eq 0 && "$profile" != "catalog" ]]; then
-        created="$(jq -er '.result.metrics.orders_created.values.count' "$run_dir/$phase.json")"
-        psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -v "created=$created" -f backend/load/verify_orders.sql \
-            > "$run_dir/$phase-db.log" 2>&1 || status=$?
-        printf '%s\n' "$status" > "$run_dir/$phase-db.exit-code"
+    # Drain final requests before observing their committed database state.
+    if [[ "$phase" == "measure" || "$status" -ne 0 ]]; then
+        stop_backend "$phase" || true
     fi
 
-    return "$status"
+    psql -X -qAt "$DATABASE_URL" \
+        -v ON_ERROR_STOP=1 -v "profile=$profile" \
+        -f backend/load/verify_orders.sql \
+        > "$run_dir/$phase-db.json" \
+        2> "$run_dir/$phase-db.log" || db_status=$?
+
+    printf '%s\n' "$db_status" > "$run_dir/$phase-db.exit-code"
+
+    python3 backend/load/report.py "$run_dir" "$phase" \
+        > "$run_dir/$phase-report.log" 2>&1
 }
 
 case "$profile" in

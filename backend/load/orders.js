@@ -23,6 +23,7 @@ if (!Array.isArray(tokens) || tokens.length !== 20) {
 const created = new Counter('orders_created');
 const soldOut = new Counter('orders_sold_out');
 const attempts = new Counter('purchase_attempts');
+const unexpected = new Counter('unexpected_errors');
 
 const successDuration = new Trend('purchase_success_duration', true);
 const rejectionDuration = new Trend('purchase_rejection_duration', true);
@@ -118,6 +119,7 @@ export default function () {
     body.error === 'not enough stock';
 
   attempts.add(1);
+  unexpected.add(success || rejection ? 0 : 1);
   created.add(success ? 1 : 0);
   soldOut.add(rejection ? 1 : 0);
 

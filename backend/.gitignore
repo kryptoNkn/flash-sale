@@ -5,3 +5,4 @@
 /load/results/
 .idea/
 *.iml
+/load/__pycache__/
