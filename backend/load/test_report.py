@@ -95,6 +95,5 @@ class ReportTests(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertFalse(report["database_invariants_ok"])
 
-
 if __name__ == "__main__":
     unittest.main()
