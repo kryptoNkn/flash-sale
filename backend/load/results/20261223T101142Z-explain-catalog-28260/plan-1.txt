@@ -1,0 +1,36 @@
+Pager usage is off.
+BEGIN
+SET
+SET
+SET
+SET
+DO
+PREPARE
+limit=50 as_of=2026-12-22T00:00:00Z plan_cache_mode=force_custom_plan
+                                                                               QUERY PLAN                                                                               
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=258.06..262.27 rows=50 width=89) (actual time=0.390..0.392 rows=50 loops=1)
+   Buffers: shared hit=82
+   ->  Incremental Sort  (cost=258.06..560.74 rows=3600 width=89) (actual time=0.389..0.391 rows=50 loops=1)
+         Sort Key: sales.starts_at, products.created_at, products.id
+         Presorted Key: sales.starts_at
+         Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 33kB  Peak Memory: 33kB
+         Pre-sorted Groups: 1  Sort Method: top-N heapsort  Average Memory: 31kB  Peak Memory: 31kB
+         Buffers: shared hit=82
+         ->  Nested Loop  (cost=0.43..396.11 rows=3600 width=89) (actual time=0.006..0.225 rows=2000 loops=1)
+               Buffers: shared hit=82
+               ->  Index Scan using sales_active_idx on sales  (cost=0.14..14.85 rows=36 width=44) (actual time=0.003..0.004 rows=20 loops=1)
+                     Index Cond: ((starts_at <= '2026-12-22 00:00:00+00'::timestamp with time zone) AND (ends_at > '2026-12-22 00:00:00+00'::timestamp with time zone))
+                     Buffers: shared hit=2
+               ->  Index Scan using products_sale_id_idx on products  (cost=0.29..9.59 rows=100 width=61) (actual time=0.001..0.006 rows=100 loops=20)
+                     Index Cond: (sale_id = sales.id)
+                     Buffers: shared hit=80
+ Settings: plan_cache_mode = 'force_custom_plan'
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.061 ms
+ Execution Time: 0.414 ms
+(21 rows)
+
+DEALLOCATE
+ROLLBACK

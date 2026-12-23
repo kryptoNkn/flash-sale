@@ -1,0 +1,63 @@
+Wed Dec 23 10:11:43 UTC 2026
+0b31e5eddc42895aecc76f88a7a2ecf6847f6dd3
+Darwin MacBook-Pro-Andrew.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:05:48 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T6041 arm64
+hw.model: Mac16,8
+machdep.cpu.brand_string: Apple M4 Pro
+hw.ncpu: 12
+hw.memsize: 25769803776
+sqlx-cli 0.9.0
+query=GET /catalog?limit=50
+as_of=2026-12-22T00:00:00Z
+plan_cache_mode_for_explain=force_custom_plan
+repetitions=5; warmup=1 query before each plan
+Docker version=29.2.1 CPUs=12 MemoryBytes=8216776704
+Postgres image=sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea NanoCpus=0 MemoryBytes=0
+                                            version                                             
+------------------------------------------------------------------------------------------------
+ PostgreSQL 16.15 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+(1 row)
+
+ sales | products | active_products 
+-------+----------+-----------------
+   100 |    10000 |            2000
+(1 row)
+
+              name               | setting | unit 
+---------------------------------+---------+------
+ block_size                      | 8192    | 
+ default_statistics_target       | 100     | 
+ effective_cache_size            | 524288  | 8kB
+ jit                             | on      | 
+ max_parallel_workers_per_gather | 2       | 
+ random_page_cost                | 4       | 
+ seq_page_cost                   | 1       | 
+ shared_buffers                  | 16384   | 8kB
+ track_io_timing                 | off     | 
+ work_mem                        | 4096    | kB
+(10 rows)
+
+ tablename |       indexname        |                                    indexdef                                    
+-----------+------------------------+--------------------------------------------------------------------------------
+ products  | products_pkey          | CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)
+ products  | products_sale_id_idx   | CREATE INDEX products_sale_id_idx ON public.products USING btree (sale_id)
+ products  | products_seller_id_idx | CREATE INDEX products_seller_id_idx ON public.products USING btree (seller_id)
+ sales     | sales_active_idx       | CREATE INDEX sales_active_idx ON public.sales USING btree (starts_at, ends_at)
+ sales     | sales_pkey             | CREATE UNIQUE INDEX sales_pkey ON public.sales USING btree (id)
+(5 rows)
+
+f30c3edcd0d0aec74b8ff0a7732e91f44626168cff54f70fafb0f7ee7f802a43  backend/src/catalog.rs
+c34ce661933226b7f65fc3ac0a99aaa8d11434d81115f6bdaace546372da879f  backend/load/seed.sql
+0e86be4e00d8a74f7a7457bd9a6f1385e7932f660be9f03ad307526cbfb3116a  backend/load/explain_catalog.sql
+311053f85fcabc2c6a11f75731e1b5b0c1decf1c5e3418346def4d809a90d920  backend/migrations/20261002112454_create_sales.sql
+5f776d87c3dde7a79009d2117234c311100687bb69886bb023e62313f29be3f8  backend/migrations/20261003114353_create_products.sql
+cf62535981d4be345502f27de14c9fee38ba6369a335f59d9f7580229124492e  backend/migrations/20261017180200_products_sale_id_restrict.sql
+fe771be6e20d2c191cbdfeceb61abb1879ecc5035f98d793067c653d73123125  backend/migrations/20261108135700_create_users.sql
+d8d87618d7a52eb24ebaa8975d833242a0e96bd204fb32c04db9ba3968de8235  backend/migrations/20261108135720_create_warehouses.sql
+29c02d466cfc83db20da3fd337d82ad19b16b4b855ecfbff25031e4a9c02e5dc  backend/migrations/20261108135740_create_sku.sql
+cd8fc96699cca574bbc1f9002b4efadd108d66abfab5e9b5cac8da82e701458c  backend/migrations/20261108135747_create_orders.sql
+820cd0489444b5c116f387d1a658f3e11ee8a259ef29c28847f32b8f88d6b18f  backend/migrations/20261108135755_create_order_items.sql
+2aaf717936d539b25e316e6953ef8a1bcf9e40d1ef84fceac5f4e9c5b5cd5e5e  backend/migrations/20261108160546_create_stock.sql
+1eb662bb10119cb9b4bd86e7e904a8dbc8e3b02552e128e6a0dfda8a39c689f3  backend/migrations/20261110201229_sales_active_idx.sql
+05c77c2164389fd8c5ecfa19b1872034e5746c5458bc2558756f66b2f4b8739a  backend/migrations/20261211193701_add_product_seller.sql
+653266b200bb9d5902aab768a84513d91f27521b6b7cf59c7daf261f06259987  backend/migrations/20261211203517_require_product_seller.sql
+2678067174f3efe722443273362e379510328daa04a33479cb3bd4f3f832c613  backend/migrations/20261215173948_add_orders_customer_created_at_idx.sql
