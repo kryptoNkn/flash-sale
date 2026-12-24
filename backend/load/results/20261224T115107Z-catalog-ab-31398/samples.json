@@ -1,0 +1,472 @@
+[
+  {
+    "repetition": 1,
+    "operation": "read",
+    "variant": "baseline",
+    "execution_ms": 0.481,
+    "shared_hits": 82,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_sale_id_idx",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 1,
+    "operation": "read",
+    "variant": "candidate",
+    "execution_ms": 0.482,
+    "shared_hits": 63,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_catalog_cover_trial",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 1,
+    "operation": "insert",
+    "variant": "baseline",
+    "execution_ms": 14.194,
+    "shared_hits": 7106,
+    "shared_reads": 0,
+    "wal_bytes": 364584,
+    "wal_records": 4057,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 1,
+    "operation": "insert",
+    "variant": "candidate",
+    "execution_ms": 15.58,
+    "shared_hits": 9147,
+    "shared_reads": 3,
+    "wal_bytes": 495472,
+    "wal_records": 5067,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 1,
+    "operation": "update",
+    "variant": "baseline",
+    "execution_ms": 9.413,
+    "shared_hits": 11167,
+    "shared_reads": 0,
+    "wal_bytes": 456352,
+    "wal_records": 5077,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 1,
+    "operation": "update",
+    "variant": "candidate",
+    "execution_ms": 6.154,
+    "shared_hits": 13215,
+    "shared_reads": 12,
+    "wal_bytes": 644192,
+    "wal_records": 6097,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 2,
+    "operation": "read",
+    "variant": "candidate",
+    "execution_ms": 0.471,
+    "shared_hits": 63,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_catalog_cover_trial",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 2,
+    "operation": "read",
+    "variant": "baseline",
+    "execution_ms": 0.471,
+    "shared_hits": 82,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_sale_id_idx",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 2,
+    "operation": "insert",
+    "variant": "candidate",
+    "execution_ms": 15.678,
+    "shared_hits": 9147,
+    "shared_reads": 3,
+    "wal_bytes": 495472,
+    "wal_records": 5067,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 2,
+    "operation": "insert",
+    "variant": "baseline",
+    "execution_ms": 14.529,
+    "shared_hits": 7106,
+    "shared_reads": 0,
+    "wal_bytes": 364584,
+    "wal_records": 4057,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 2,
+    "operation": "update",
+    "variant": "candidate",
+    "execution_ms": 5.637,
+    "shared_hits": 13215,
+    "shared_reads": 12,
+    "wal_bytes": 644192,
+    "wal_records": 6097,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 2,
+    "operation": "update",
+    "variant": "baseline",
+    "execution_ms": 5.135,
+    "shared_hits": 11167,
+    "shared_reads": 0,
+    "wal_bytes": 456352,
+    "wal_records": 5077,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 3,
+    "operation": "read",
+    "variant": "baseline",
+    "execution_ms": 0.483,
+    "shared_hits": 82,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_sale_id_idx",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 3,
+    "operation": "read",
+    "variant": "candidate",
+    "execution_ms": 0.447,
+    "shared_hits": 63,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_catalog_cover_trial",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 3,
+    "operation": "insert",
+    "variant": "baseline",
+    "execution_ms": 14.317,
+    "shared_hits": 7106,
+    "shared_reads": 0,
+    "wal_bytes": 364584,
+    "wal_records": 4057,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 3,
+    "operation": "insert",
+    "variant": "candidate",
+    "execution_ms": 14.991,
+    "shared_hits": 9147,
+    "shared_reads": 3,
+    "wal_bytes": 495472,
+    "wal_records": 5067,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 3,
+    "operation": "update",
+    "variant": "baseline",
+    "execution_ms": 4.674,
+    "shared_hits": 11167,
+    "shared_reads": 0,
+    "wal_bytes": 456352,
+    "wal_records": 5077,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 3,
+    "operation": "update",
+    "variant": "candidate",
+    "execution_ms": 6.094,
+    "shared_hits": 13215,
+    "shared_reads": 12,
+    "wal_bytes": 644192,
+    "wal_records": 6097,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 4,
+    "operation": "read",
+    "variant": "candidate",
+    "execution_ms": 0.433,
+    "shared_hits": 63,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_catalog_cover_trial",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 4,
+    "operation": "read",
+    "variant": "baseline",
+    "execution_ms": 0.503,
+    "shared_hits": 82,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_sale_id_idx",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 4,
+    "operation": "insert",
+    "variant": "candidate",
+    "execution_ms": 15.869,
+    "shared_hits": 9147,
+    "shared_reads": 3,
+    "wal_bytes": 495472,
+    "wal_records": 5067,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 4,
+    "operation": "insert",
+    "variant": "baseline",
+    "execution_ms": 13.671,
+    "shared_hits": 7106,
+    "shared_reads": 0,
+    "wal_bytes": 364584,
+    "wal_records": 4057,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 4,
+    "operation": "update",
+    "variant": "candidate",
+    "execution_ms": 6.024,
+    "shared_hits": 13215,
+    "shared_reads": 12,
+    "wal_bytes": 644192,
+    "wal_records": 6097,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 4,
+    "operation": "update",
+    "variant": "baseline",
+    "execution_ms": 4.836,
+    "shared_hits": 11167,
+    "shared_reads": 0,
+    "wal_bytes": 456352,
+    "wal_records": 5077,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 5,
+    "operation": "read",
+    "variant": "baseline",
+    "execution_ms": 0.479,
+    "shared_hits": 82,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_sale_id_idx",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 5,
+    "operation": "read",
+    "variant": "candidate",
+    "execution_ms": 0.498,
+    "shared_hits": 63,
+    "shared_reads": 0,
+    "wal_bytes": 0,
+    "wal_records": 0,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_catalog_cover_trial",
+      "sales_active_idx"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 5,
+    "operation": "insert",
+    "variant": "baseline",
+    "execution_ms": 15.627,
+    "shared_hits": 7106,
+    "shared_reads": 0,
+    "wal_bytes": 364584,
+    "wal_records": 4057,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 5,
+    "operation": "insert",
+    "variant": "candidate",
+    "execution_ms": 16.495,
+    "shared_hits": 9147,
+    "shared_reads": 3,
+    "wal_bytes": 495472,
+    "wal_records": 5067,
+    "wal_fpi": 0,
+    "indexes_used": [],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  },
+  {
+    "repetition": 5,
+    "operation": "update",
+    "variant": "baseline",
+    "execution_ms": 4.523,
+    "shared_hits": 11167,
+    "shared_reads": 0,
+    "wal_bytes": 456352,
+    "wal_records": 5077,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 0,
+    "total_index_bytes": 507904
+  },
+  {
+    "repetition": 5,
+    "operation": "update",
+    "variant": "candidate",
+    "execution_ms": 6.174,
+    "shared_hits": 13215,
+    "shared_reads": 12,
+    "wal_bytes": 644192,
+    "wal_records": 6097,
+    "wal_fpi": 0,
+    "indexes_used": [
+      "products_pkey"
+    ],
+    "candidate_index_bytes": 876544,
+    "total_index_bytes": 1384448
+  }
+]

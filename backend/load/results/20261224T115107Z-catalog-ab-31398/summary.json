@@ -1,0 +1,62 @@
+{
+  "read": {
+    "baseline": {
+      "median_ms": 0.481,
+      "min_ms": 0.471,
+      "max_ms": 0.503,
+      "median_wal_bytes": 0,
+      "candidate_index_bytes": 0,
+      "total_index_bytes": 507904
+    },
+    "candidate": {
+      "median_ms": 0.471,
+      "min_ms": 0.433,
+      "max_ms": 0.498,
+      "median_wal_bytes": 0,
+      "candidate_index_bytes": 876544,
+      "total_index_bytes": 1384448
+    },
+    "execution_delta_percent": -2.079002079002079,
+    "wal_delta_bytes": 0
+  },
+  "insert": {
+    "baseline": {
+      "median_ms": 14.317,
+      "min_ms": 13.671,
+      "max_ms": 15.627,
+      "median_wal_bytes": 364584,
+      "candidate_index_bytes": 0,
+      "total_index_bytes": 507904
+    },
+    "candidate": {
+      "median_ms": 15.678,
+      "min_ms": 14.991,
+      "max_ms": 16.495,
+      "median_wal_bytes": 495472,
+      "candidate_index_bytes": 876544,
+      "total_index_bytes": 1384448
+    },
+    "execution_delta_percent": 9.506181462596919,
+    "wal_delta_bytes": 130888
+  },
+  "update": {
+    "baseline": {
+      "median_ms": 4.836,
+      "min_ms": 4.523,
+      "max_ms": 9.413,
+      "median_wal_bytes": 456352,
+      "candidate_index_bytes": 0,
+      "total_index_bytes": 507904
+    },
+    "candidate": {
+      "median_ms": 6.094,
+      "min_ms": 5.637,
+      "max_ms": 6.174,
+      "median_wal_bytes": 644192,
+      "candidate_index_bytes": 876544,
+      "total_index_bytes": 1384448
+    },
+    "execution_delta_percent": 26.0132340777502,
+    "wal_delta_bytes": 187840
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "commit": "1091f9194b34f76456f2338a1f086d8a17251a1d",
+  "host": "Darwin MacBook-Pro-Andrew.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:05:48 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T6041 arm64",
+  "hardware": "hw.model: Mac16,8\nhw.ncpu: 12\nhw.memsize: 25769803776",
+  "postgres": "PostgreSQL 16.15 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "as_of": "2026-12-22T00:00:00Z",
+  "limit": 50,
+  "repetitions": 5,
+  "write_batch_rows": 1000,
+  "read_warmups": 2,
+  "query": "SELECT \n            sales.id AS sale_id,\n            sales.title AS sale_title,\n            sales.starts_at,\n            sales.ends_at,\n            products.id AS product_id,\n            products.title,\n            products.stock\n        FROM products\n        JOIN sales ON sales.id = products.sale_id\n        WHERE sales.starts_at <= $2 AND $2 < sales.ends_at\n        ORDER BY sales.starts_at, products.created_at, products.id\n        LIMIT $1",
+  "settings": {
+    "checkpoint_timeout": {
+      "value": "300",
+      "unit": "s"
+    },
+    "effective_cache_size": {
+      "value": "524288",
+      "unit": "8kB"
+    },
+    "full_page_writes": {
+      "value": "on",
+      "unit": null
+    },
+    "plan_cache_mode": {
+      "value": "force_custom_plan",
+      "unit": null
+    },
+    "random_page_cost": {
+      "value": "4",
+      "unit": null
+    },
+    "shared_buffers": {
+      "value": "16384",
+      "unit": "8kB"
+    },
+    "synchronous_commit": {
+      "value": "on",
+      "unit": null
+    },
+    "wal_compression": {
+      "value": "off",
+      "unit": null
+    },
+    "work_mem": {
+      "value": "4096",
+      "unit": "kB"
+    }
+  },
+  "source_sha256": {
+    "backend/src/catalog.rs": "f30c3edcd0d0aec74b8ff0a7732e91f44626168cff54f70fafb0f7ee7f802a43",
+    "backend/load/seed.sql": "c34ce661933226b7f65fc3ac0a99aaa8d11434d81115f6bdaace546372da879f",
+    "backend/load/compare_catalog.py": "f5364b6da0f1b25cae5096351afdd5b5aec817d8b1bf5ae0a4f53052c28a6253"
+  }
+}
