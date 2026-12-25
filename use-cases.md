@@ -2,10 +2,13 @@
 
 Команды ниже предполагают, что инфраструктура и backend уже запущены по [README.MD](README.MD): контейнер `flashsale-postgres` в состоянии `healthy`, миграции применены, сервер слушает `http://127.0.0.1:3000`.
 
+Для защищённых примеров подготовьте JWT соответствующего пользователя: `ADMIN_JWT` и `SELLER_JWT`. Публичная регистрация создаёт только customer; продавца и администратора нужно подготовить отдельно. Список реализованных маршрутов и известных ограничений — в [архитектуре](backend/docs/architecture.md).
+
 ## Создание акции
 
 ```bash
 curl -sS -D - -X POST http://127.0.0.1:3000/sales \
+  -H "Authorization: Bearer $ADMIN_JWT" \
   -H 'content-type: application/json' \
   -d '{"title":"Весенняя","starts_at":"2026-05-01T10:00:00Z","ends_at":"2026-05-02T10:00:00Z"}'
 ```
@@ -20,6 +23,7 @@ curl -sS -D - -X POST http://127.0.0.1:3000/sales \
 
 ```bash
 curl -sS -D - -X POST http://127.0.0.1:3000/sales/СЮДА_ID_АКЦИИ/products \
+  -H "Authorization: Bearer $SELLER_JWT" \
   -H 'content-type: application/json' \
   -d '{"title":"Наушники","stock":10}'
 ```
@@ -27,6 +31,8 @@ curl -sS -D - -X POST http://127.0.0.1:3000/sales/СЮДА_ID_АКЦИИ/product
 Ожидаемый результат: HTTP `201 Created` и JSON с идентификатором `id` созданного товара.
 
 Значение `stock` должно быть неотрицательным.
+
+Этот запрос создаёт только products. SKU, склад и начальный stock.available_quantity подготавливаются отдельно через SQL/seed. Поле products.stock не уменьшается при покупке и не является актуальным остатком SKU.
 
 ## Сброс базы данных
 
@@ -80,8 +86,6 @@ curl -sS -D - "http://127.0.0.1:3000/catalog?limit=20"
 
 | Условие | HTTP-статус | Ответ сервера |
 |---|---|---|
-| Отсутствующий, неверный или просроченный JWT | `401 Unauthorized` | `{"error":"unauthorized"}` |
-| Пользователь с ролью seller или admin | `403 Forbidden` | `{"error":"forbidden"}` |
 | Значение `limit` меньше 1 | `400 Bad Request` | `{"error":"bad request"}` |
 | Значение `limit` не является целым числом | `400 Bad Request` | Текст ошибки преобразования query-параметра |
 | Ошибка при выполнении запроса к базе данных | `500 Internal Server Error` | `{"error":"internal error"}` |
