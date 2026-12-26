@@ -6,6 +6,8 @@ mod probes;
 #[cfg(unix)]
 #[path = "api/shutdown_orders.rs"]
 mod shutdown_orders;
+#[path = "api/demo_flow.rs"]
+mod demo_flow;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
