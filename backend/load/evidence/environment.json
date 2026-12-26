@@ -1,0 +1,114 @@
+{
+  "kind": "selected_environment_metadata",
+  "source_run_ids": [
+    "20261222T182042Z-24427",
+    "20261222T182332Z-24568",
+    "20261222T182457Z-24963",
+    "20261224T155017Z-34602"
+  ],
+  "source_environment_sha256": {
+    "20261222T182042Z-24427": "b6c2d455dd1ffeea24c93480fb095b96bf5702190fc509f3e1567a9664d64cbc",
+    "20261222T182332Z-24568": "89a7d96edb3d2ee68673a9b484921d682b079f675f87a6514593d4b4df34e6aa",
+    "20261222T182457Z-24963": "e61b14cb76fcbcd47c96530ab8d1cd5b2b21e2d2fbbe2620178f77f900336f12",
+    "20261224T155017Z-34602": "fde90309aa3244835e2a9438d5c48ba889b9423a4f36fc8b31b274547f23667e"
+  },
+  "baseline_commit": "5b393911fd1283fad9f159495981451b347e3f70",
+  "repeat_commit": "39b955a9a00879a8e344e5afe866de0c47ccbb67",
+  "index_experiment_commit": "1091f9194b34f76456f2338a1f086d8a17251a1d",
+  "host": {
+    "os": "macOS / Darwin 27.0.0",
+    "architecture": "arm64",
+    "cpu": "Apple M4 Pro",
+    "logical_cpus": 12,
+    "memory_bytes": 25769803776
+  },
+  "docker": {
+    "version": "29.2.1",
+    "cpus": 12,
+    "memory_bytes": 8216776704
+  },
+  "tools": {
+    "rustc": "1.98.0",
+    "cargo": "1.98.0",
+    "sqlx_cli": "0.9.0",
+    "k6": "2.4.0",
+    "python": "3.14.6"
+  },
+  "postgres": {
+    "version": "16.15",
+    "image_digest": "sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea",
+    "max_connections": 100,
+    "shared_buffers_bytes": 134217728,
+    "work_mem_bytes": 4194304
+  },
+  "backend": {
+    "instances": 1,
+    "build": "release",
+    "tokio_worker_threads": 4,
+    "sqlx_max_connections": 5,
+    "sqlx_min_connections": 0,
+    "sqlx_acquire_timeout_seconds": 30,
+    "rust_log": "info"
+  },
+  "seed": {
+    "sales": 100,
+    "active_sales": 20,
+    "products": 10000,
+    "sku": 10000,
+    "stock_rows": 10000,
+    "active_products": 2000,
+    "warehouses": 1
+  },
+  "provenance_note": "Selected non-sensitive facts from saved environment and seed files. Hostname, absolute workspace paths, tokens and server logs are omitted. Repetition comparability flags are in baseline-repeat.json.",
+  "index_protocol": {
+    "commit": "1091f9194b34f76456f2338a1f086d8a17251a1d",
+    "as_of": "2026-12-22T00:00:00Z",
+    "limit": 50,
+    "repetitions": 5,
+    "write_batch_rows": 1000,
+    "settings": {
+      "checkpoint_timeout": {
+        "value": "300",
+        "unit": "s"
+      },
+      "effective_cache_size": {
+        "value": "524288",
+        "unit": "8kB"
+      },
+      "full_page_writes": {
+        "value": "on",
+        "unit": null
+      },
+      "plan_cache_mode": {
+        "value": "force_custom_plan",
+        "unit": null
+      },
+      "random_page_cost": {
+        "value": "4",
+        "unit": null
+      },
+      "shared_buffers": {
+        "value": "16384",
+        "unit": "8kB"
+      },
+      "synchronous_commit": {
+        "value": "on",
+        "unit": null
+      },
+      "wal_compression": {
+        "value": "off",
+        "unit": null
+      },
+      "work_mem": {
+        "value": "4096",
+        "unit": "kB"
+      }
+    },
+    "source_sha256": {
+      "backend/src/catalog.rs": "f30c3edcd0d0aec74b8ff0a7732e91f44626168cff54f70fafb0f7ee7f802a43",
+      "backend/load/seed.sql": "c34ce661933226b7f65fc3ac0a99aaa8d11434d81115f6bdaace546372da879f",
+      "backend/load/compare_catalog.py": "f5364b6da0f1b25cae5096351afdd5b5aec817d8b1bf5ae0a4f53052c28a6253"
+    }
+  },
+  "index_environment_source_sha256": "a2c07f0162ad2c18a6bffe86906c0bbecd0797f193da32bd45a72e17c8085fbd"
+}

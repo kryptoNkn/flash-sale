@@ -1,0 +1,69 @@
+{
+  "prepared_at_utc": "2026-12-26T19:20:36.011652+00:00",
+  "description": "Selected saved measurements; no new load run. Source paths are relative to backend/load/.",
+  "files": [
+    {
+      "source": "results/20261222T182042Z-24427/measure-report.json",
+      "published": "2026-12-22/catalog-report.json",
+      "source_sha256": "eb502aa38f111002f6f4ef1f678e04e9a5322d7c4a2795772b4ed7d6ed49d41c",
+      "published_sha256": "eb502aa38f111002f6f4ef1f678e04e9a5322d7c4a2795772b4ed7d6ed49d41c",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261222T182332Z-24568/measure-report.json",
+      "published": "2026-12-22/purchases-report.json",
+      "source_sha256": "73d849b4be2e5dedc55c7a0c7cc07063d70fced44e8fafe32518d6ce05ca6036",
+      "published_sha256": "73d849b4be2e5dedc55c7a0c7cc07063d70fced44e8fafe32518d6ce05ca6036",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261222T182457Z-24963/measure-report.json",
+      "published": "2026-12-22/hot-stock-report.json",
+      "source_sha256": "58078c4cb4a8bda497ca3385aaf9c67166a1a961b88ae88ca37b19087f7fe724",
+      "published_sha256": "58078c4cb4a8bda497ca3385aaf9c67166a1a961b88ae88ca37b19087f7fe724",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261224T155017Z-34602/measure-report.json",
+      "published": "2026-12-24/catalog-report.json",
+      "source_sha256": "c46e687c283e00f6faf41eef37353e8f6dc5bbe85a3f5f03c1964000a63725a6",
+      "published_sha256": "c46e687c283e00f6faf41eef37353e8f6dc5bbe85a3f5f03c1964000a63725a6",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261224T155017Z-34602/comparison.json",
+      "published": "2026-12-24/baseline-repeat.json",
+      "source_sha256": "99ce061d6b153c38bd703c7e21f8d8469fad86245e7a96630c27fc9965e00208",
+      "published_sha256": "9b0c645714ba52795788925d9feef6744862917d0a4cde32447299deda30e826",
+      "transformation": "Absolute before/after paths replaced by run IDs; measurement fields unchanged."
+    },
+    {
+      "source": "results/20261224T115107Z-catalog-ab-31398/summary.json",
+      "published": "2026-12-24/index-summary.json",
+      "source_sha256": "95fd0f695e55a55157665a373233dd6c1a418a18fb84b7aa67e62ce46abe7cfe",
+      "published_sha256": "95fd0f695e55a55157665a373233dd6c1a418a18fb84b7aa67e62ce46abe7cfe",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261224T115107Z-catalog-ab-31398/samples.json",
+      "published": "2026-12-24/index-samples.json",
+      "source_sha256": "45fe614feb466b69274c46e97ffb33b96924406006a256df853c1b5007802965",
+      "published_sha256": "45fe614feb466b69274c46e97ffb33b96924406006a256df853c1b5007802965",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261224T115107Z-catalog-ab-31398/1-read-baseline-plan.json",
+      "published": "2026-12-24/read-baseline-plan.json",
+      "source_sha256": "e6a9320b6aac62a0a8165fd19ceb3e35498c7efd40ad780b998785197d68bb39",
+      "published_sha256": "e6a9320b6aac62a0a8165fd19ceb3e35498c7efd40ad780b998785197d68bb39",
+      "transformation": "none"
+    },
+    {
+      "source": "results/20261224T115107Z-catalog-ab-31398/1-read-candidate-plan.json",
+      "published": "2026-12-24/read-candidate-plan.json",
+      "source_sha256": "72a15d80726d69ea113156256d7c1564c9b12bd6a16e7364d3f4e5263e3b7ce2",
+      "published_sha256": "72a15d80726d69ea113156256d7c1564c9b12bd6a16e7364d3f4e5263e3b7ce2",
+      "transformation": "none"
+    }
+  ]
+}

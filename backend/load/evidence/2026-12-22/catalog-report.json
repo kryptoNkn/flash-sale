@@ -1,0 +1,54 @@
+{
+  "profile": "catalog",
+  "phase": "measure",
+  "commit": "5b393911fd1283fad9f159495981451b347e3f70",
+  "finite_burst": false,
+  "duration_seconds": 120.00339699999999,
+  "requests": 6001,
+  "throughput_rps": 50.00691772083752,
+  "successful_operations": 6001,
+  "successful_throughput_rps": 50.00691772083752,
+  "expected_business_rejections": 0,
+  "unexpected_errors": 0,
+  "unexpected_http_errors": 0,
+  "failed_checks": 0,
+  "dropped_iterations": 0,
+  "unclassified_requests": 0,
+  "metrics_complete": true,
+  "latency": {
+    "all": {
+      "samples": 6001,
+      "p50_ms": 3.415,
+      "p95_ms": 4.688,
+      "p99_ms": 5.4
+    },
+    "successful": {
+      "samples": 6001,
+      "p50_ms": 3.415,
+      "p95_ms": 4.688,
+      "p99_ms": 5.4
+    },
+    "business_rejections": null
+  },
+  "database": {
+    "profile": "catalog",
+    "stock_rows": 10000,
+    "orders": 0,
+    "items": 0,
+    "purchased_units": 0,
+    "partial_orders": 0,
+    "negative_stock_rows": 0,
+    "stock_mismatches": 0,
+    "invalid_items": 0,
+    "hot_remaining": 100
+  },
+  "database_invariants_ok": true,
+  "orders_minus_confirmed_purchases": 0,
+  "exit_codes": {
+    "k6": 0,
+    "database": 0,
+    "server": 0
+  },
+  "problems": [],
+  "ok": true
+}

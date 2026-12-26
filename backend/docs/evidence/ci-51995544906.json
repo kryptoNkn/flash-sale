@@ -1,0 +1,107 @@
+{
+  "checked_at_utc": "2026-12-26T19:20:36.015328+00:00",
+  "run": {
+    "conclusion": "failure",
+    "created_at": "2026-12-26T19:15:12Z",
+    "event": "push",
+    "head_branch": "docs/final-demo",
+    "head_sha": "cb60976554b3cd593d5874e332bf28ecd2528054",
+    "html_url": "https://github.com/kryptoNkn/flash-sale/actions/runs/51995544906",
+    "id": 51995544906,
+    "name": "ci",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-26T19:15:57Z"
+  },
+  "jobs": [
+    {
+      "completed_at": "2026-12-26T19:15:57Z",
+      "conclusion": "failure",
+      "html_url": "https://github.com/kryptoNkn/flash-sale/actions/runs/51995544906/job/160763438464",
+      "id": 160763438464,
+      "name": "check",
+      "started_at": "2026-12-26T19:15:18Z",
+      "status": "completed",
+      "steps": [
+        {
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Initialize containers",
+          "number": 2,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run actions/checkout@v4",
+          "number": 3,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run dtolnay/rust-toolchain@stable",
+          "number": 4,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run Swatinem/rust-cache@v2",
+          "number": 5,
+          "status": "completed"
+        },
+        {
+          "conclusion": "failure",
+          "name": "fmt",
+          "number": 6,
+          "status": "completed"
+        },
+        {
+          "conclusion": "skipped",
+          "name": "clippy",
+          "number": 7,
+          "status": "completed"
+        },
+        {
+          "conclusion": "skipped",
+          "name": "tests without database",
+          "number": 8,
+          "status": "completed"
+        },
+        {
+          "conclusion": "skipped",
+          "name": "tests with database",
+          "number": 9,
+          "status": "completed"
+        },
+        {
+          "conclusion": "skipped",
+          "name": "Post Run Swatinem/rust-cache@v2",
+          "number": 16,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Post Run actions/checkout@v4",
+          "number": 17,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Stop containers",
+          "number": 18,
+          "status": "completed"
+        },
+        {
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 19,
+          "status": "completed"
+        }
+      ]
+    }
+  ]
+}

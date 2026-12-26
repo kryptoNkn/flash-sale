@@ -1,0 +1,38 @@
+{
+  "kind": "baseline_repeat",
+  "before_commit": "5b393911fd1283fad9f159495981451b347e3f70",
+  "after_commit": "39b955a9a00879a8e344e5afe866de0c47ccbb67",
+  "same_protocol": true,
+  "same_recorded_conditions": true,
+  "same_database_state": true,
+  "before": {
+    "throughput_rps": 50.00691772083752,
+    "p50_ms": 3.415,
+    "p95_ms": 4.688,
+    "p99_ms": 5.4,
+    "unexpected_errors": 0,
+    "business_rejections": 0,
+    "dropped_iterations": 0
+  },
+  "after": {
+    "throughput_rps": 50.00651684660888,
+    "p50_ms": 3.314,
+    "p95_ms": 4.551,
+    "p99_ms": 5.418,
+    "unexpected_errors": 0,
+    "business_rejections": 0,
+    "dropped_iterations": 0
+  },
+  "delta": {
+    "throughput_rps": -0.0004008742286387701,
+    "p50_ms": -0.10099999999999998,
+    "p95_ms": -0.13699999999999957,
+    "p99_ms": 0.017999999999999794,
+    "unexpected_errors": 0,
+    "business_rejections": 0,
+    "dropped_iterations": 0
+  },
+  "ok": true,
+  "before_run_id": "20261222T182042Z-24427",
+  "after_run_id": "20261224T155017Z-34602"
+}
